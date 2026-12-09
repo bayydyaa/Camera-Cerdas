@@ -307,6 +307,7 @@ function chooseCam(id){
   location.href = u.toString();
 }
 function nextCam(){
+  if (!running){ setStatus("Kamera belum nyala. Klik “Nyalain kamera & mic” dulu, baru daftar kamera muncul.", true); return; }
   const real = camDevs.filter(d => !VIRTUAL_CAM.test(d.label || ""));
   if (real.length < 2){ setStatus("Cuma 1 kamera asli yang kebaca. Kalau Osmo belum muncul: set USB ke mode Webcam, colok ulang, terus refresh.", true); return; }
   const i = real.findIndex(d => d.deviceId === activeCamId);
