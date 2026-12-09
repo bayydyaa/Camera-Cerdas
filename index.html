@@ -115,6 +115,7 @@
     <dt>Esc</dt><dd>darurat: langsung muncul + efek mati</dd>
     <dt>V</dt><dd>ganti kamera (webcam / Osmo)</dd>
     <dt>🖐️ tahan</dt><dd>hilang jadi gagak (pas Mode 0) / muncul lagi</dd>
+    <dt>🙏 tahan</dt><dd>dua telapak rapat di dada = hilang jadi gagak juga (Mode 0)</dd>
     <dt>B</dt><dd>rekam ruangan kosong</dd>
     <dt>K</dt><dd>kalibrasi jentik</dd>
     <dt>👍 tahan</dt><dd>hilang (debu) / muncul lagi, tanpa suara</dd>
@@ -1730,15 +1731,24 @@ function drawCrows(dt){
     drawCrow(c, hd, al);
   }
 }
+/* Pose tangan rapat di dada (🙏): dua telapak nempel, jari ke atas. Jadi pemicu gagak juga. */
+function prayerPose(){
+  if (hands.length !== 2) return null;
+  const [a, b] = hands;
+  if (!(a.idx && a.mid && b.idx && b.mid)) return null;
+  const sz = Math.max(a.size, b.size);
+  if (dist(a.center, b.center) > sz * 1.15) return null;
+  return { center: { x: (a.center.x + b.center.x) / 2, y: (a.center.y + b.center.y) / 2 }, size: sz };
+}
 function fiveStep(now, fresh){
   // habis muncul/reset: tangan 5 jari harus diturunin dulu, biar nggak langsung kepicu lagi
   if (now < fiveBlock){
-    if (fresh && hands.some(x => x.five)) fiveBlock = Math.max(fiveBlock, now + 500);
+    if (fresh && (hands.some(x => x.five) || prayerPose())) fiveBlock = Math.max(fiveBlock, now + 500);
     fiveLastT = -1e9; fiveHold = false; fiveT0 = 0; fiveStart = null; return;
   }
   if (mode === 0 && state === "visible"){
     if (fresh){
-      const h = hands.find(x => x.five);
+      const h = hands.find(x => x.five) || prayerPose();
       if (h){
         if (now - fiveLastT > 220 || !fiveStart) fiveStart = { x: h.center.x, y: h.center.y };
         fiveCtr = { x: h.center.x, y: h.center.y, size: h.size }; fiveLastT = now;
@@ -1764,11 +1774,11 @@ function vanishStep(now, fresh){
   if (!bgReady) return;
   if (now < vgBlock){
     // habis hilang/muncul: tangan harus diturunin dulu, biar nggak langsung kepicu lagi
-    if (fresh && hands.some(x => x.thumbUp || x.five)) vgBlock = Math.max(vgBlock, now + 500);
+    if (fresh && (hands.some(x => x.thumbUp || x.five) || prayerPose())) vgBlock = Math.max(vgBlock, now + 500);
     vgLast = -1e9; vgT0 = 0; vgStart = null; return;
   }
   if (fresh){
-    const h = hands.find(x => x.thumbUp || (hid && x.five));
+    const h = hands.find(x => x.thumbUp || (hid && x.five)) || (hid ? prayerPose() : null);
     if (h){
       if (now - vgLast > 260 || !vgStart){ vgStart = { x: h.center.x, y: h.center.y }; vgT0 = now; }
       vgCtr = { x: h.center.x, y: h.center.y, size: h.size }; vgLast = now;
