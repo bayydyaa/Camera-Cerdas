@@ -44,7 +44,9 @@
   .check input{accent-color:var(--pink);width:16px;height:16px}
   .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:12px 0 0;font-size:.8rem;color:var(--muted)}
   .keys dt{font-weight:600;color:var(--text)} .keys dd{margin:0}
-  body.clean #panel{display:none} body.clean{cursor:none}
+  body.clean #panel{display:none} body.clean:not(.obs){cursor:none}
+  .camlist{display:grid;gap:6px;margin:0 0 12px}
+  .camlist button{margin:0;padding:8px 10px;font-size:.82rem}
   #stage.mirror{transform:scaleX(-1)}
   .modes{display:grid;gap:6px;margin:0 0 12px}
   .modes label{justify-content:flex-start;gap:8px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
@@ -63,8 +65,8 @@
   <p id="status">Kamera belum nyala.</p>
 
   <button id="btnStart" class="primary">Nyalain kamera & mic</button>
-  <label for="camSel">Kamera</label>
-  <select id="camSel"><option value="">Otomatis (webcam asli)</option></select>
+  <label>Kamera <output id="camHint">(klik buat ganti, atau tekan V)</output></label>
+  <div id="camList" class="camlist"></div>
   <button id="btnBg" disabled>Rekam ruangan kosong (5 detik)</button>
   <p class="note">Klik, keluar dari frame, tunggu hitungan mundur, diem sampai rekaman selesai. Laptop jangan digeser setelahnya.</p>
   <button id="btnCalib" disabled>Kalibrasi jentik (3x jentik)</button>
@@ -113,13 +115,14 @@
   <dl class="keys">
     <dt>Spasi</dt><dd>hilang / muncul manual</dd>
     <dt>Esc</dt><dd>darurat: langsung muncul + efek mati</dd>
-    <dt>🙏 tahan</dt><dd>hilang jadi gagak (pas Mode 0)</dd>
+    <dt>V</dt><dd>ganti kamera (webcam / Osmo)</dd>
+    <dt>🖐️ tahan</dt><dd>5 jari diem = hilang jadi gagak (pas Mode 0)</dd>
     <dt>B</dt><dd>rekam ruangan kosong</dd>
     <dt>K</dt><dd>kalibrasi jentik</dd>
     <dt>☝️ tahan</dt><dd>aktifin Mode 1</dd>
     <dt>✌️ tahan</dt><dd>aktifin Mode 2</dd>
     <dt>3 jari tahan</dt><dd>aktifin Mode 3</dd>
-    <dt>4 jari tahan</dt><dd>aktifin Mode 4</dd>
+    <dt>4 jari tahan</dt><dd>aktifin Mode 4 (jempol dilipat)</dd>
     <dt>🤟 tahan</dt><dd>aktifin Mode 5</dd>
     <dt>N / P</dt><dd>filter portal berikut / sebelumnya</dd>
     <dt>C</dt><dd>hapus gambar (Mode 1)</dd>
@@ -231,13 +234,15 @@ btnStart.onclick = async () => {
     const curId = track?.getSettings?.().deviceId, curLabel = track?.label || "";
     if (want && want !== curId){
       stream.getTracks().forEach(t => t.stop());
-      stream = await openStream(want);
+      try { stream = await openStream(want); } catch (err) { throw new Error("cam-failed"); }
     } else if (!want && VIRTUAL_CAM.test(curLabel)){
       stream.getTracks().forEach(t => t.stop());
       throw new Error("virtual-only");
     }
     video.srcObject = stream;
     await video.play();
+    activeCamId = stream.getVideoTracks()[0]?.getSettings?.().deviceId || "";
+    renderCamList();
     W = video.videoWidth || 1280; H = video.videoHeight || 720; SC = W / 1280;
     MH = Math.round(MW * H / W); MN = MW * MH;
     for (const c of [stage, personC, stillC]) { c.width = W; c.height = H; }
@@ -254,14 +259,14 @@ btnStart.onclick = async () => {
     for (const b of [btnBg, btnCalib, btnToggle]) b.disabled = false;
     btnStart.textContent = "Kamera & mic nyala";
     setStatus("Lagi muat AI pemisah badan & deteksi tangan…");
-    loadSavedBg().then(ok => { if (ok) setDetect("Background tersimpan dipakai. Laptop kegeser? Rekam ulang (B).", "", true); });
+    loadSavedBg().then(ok => setDetect(ok ? "Background tersimpan dipakai. Laptop kegeser? Rekam ulang (B)." : "Belum ada background buat kamera ini. Rekam ruangan kosong dulu (B).", ok ? "" : "no", true));
     loadAI();
   }catch(e){
     console.error(e);
     btnStart.disabled = false;
     setStatus(e?.message === "virtual-only"
       ? "Cuma ketemu kamera virtual (misal OBS Virtual Camera). Pastiin webcam laptop nyala dan nggak dipakai aplikasi lain, terus pilih di menu Kamera."
-      : "Kamera/mic nggak bisa dibuka. Tutup aplikasi lain yang lagi pakai webcam, terus izinkan akses kamera.", true);
+      : e?.message === "cam-failed" ? "Kamera pilihan nggak bisa dibuka. Pastiin Osmo Pocket 3 mode USB = Webcam dan nggak lagi dipakai aplikasi lain (source Video Capture Device di OBS, Zoom), terus pilih ulang di daftar Kamera." : "Kamera/mic nggak bisa dibuka. Tutup aplikasi lain yang lagi pakai webcam, terus izinkan akses kamera.", true);
   }
 };
 
@@ -274,20 +279,39 @@ function openStream(deviceId){
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
   });
 }
+let camDevs = [], activeCamId = "";
+const camList = $("#camList");
+function camParam(){ try { return (new URLSearchParams(location.search).get("cam") || "").toLowerCase(); } catch { return ""; } }
+/* Urutan prioritas: ?cam=nama di URL (mis. ?obs&cam=osmo) > kamera yang terakhir dipilih > webcam asli pertama. */
 async function pickCamera(){
   let saved = ""; try { saved = localStorage.getItem("jentik-cam") || ""; } catch {}
-  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
-  camSel.innerHTML = '<option value="">Otomatis (webcam asli)</option>' + devs.map(d => {
-    const name = (d.label || "Kamera").replace(/[<>&]/g, "");
-    return `<option value="${d.deviceId}">${name}${VIRTUAL_CAM.test(d.label) ? " (virtual, jangan dipilih)" : ""}</option>`;
-  }).join("");
-  if (saved && devs.some(d => d.deviceId === saved)){ camSel.value = saved; return saved; }
-  return devs.find(d => d.label && !VIRTUAL_CAM.test(d.label))?.deviceId || "";
+  camDevs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const q = camParam();
+  if (q){ const m = camDevs.find(d => (d.label || "").toLowerCase().includes(q)); if (m) return m.deviceId; }
+  if (saved && camDevs.some(d => d.deviceId === saved)) return saved;
+  return camDevs.find(d => d.label && !VIRTUAL_CAM.test(d.label))?.deviceId || "";
 }
-camSel.addEventListener("change", () => {
-  try { localStorage.setItem("jentik-cam", camSel.value); } catch {}
-  if (running) location.reload();
-});
+function renderCamList(){
+  camList.innerHTML = "";
+  camDevs.forEach((d, i) => {
+    const b = document.createElement("button");
+    b.textContent = (d.deviceId === activeCamId ? "✓ " : "") + (d.label || ("Kamera " + (i + 1))) + (VIRTUAL_CAM.test(d.label || "") ? " (virtual, jangan dipilih)" : "");
+    b.onclick = () => chooseCam(d.deviceId);
+    camList.appendChild(b);
+  });
+}
+function chooseCam(id){
+  try { localStorage.setItem("jentik-cam", id); } catch {}
+  if (!running) return;
+  const u = new URL(location.href); u.searchParams.delete("cam");   // pilihan manual menang atas ?cam=
+  location.href = u.toString();
+}
+function nextCam(){
+  const real = camDevs.filter(d => !VIRTUAL_CAM.test(d.label || ""));
+  if (real.length < 2){ setStatus("Cuma 1 kamera asli yang kebaca. Kalau Osmo belum muncul: set USB ke mode Webcam, colok ulang, terus refresh.", true); return; }
+  const i = real.findIndex(d => d.deviceId === activeCamId);
+  chooseCam(real[(i + 1) % real.length].deviceId);
+}
 
 async function importVision(){
   try { return await import(`${MP_BASE}/vision_bundle.mjs`); }
@@ -344,7 +368,7 @@ async function captureBg(){
   setStatus("Ruangan kosong kerekam. Balik ke posisi, terus jentik buat hilang.");
   try{
     const still = await new Promise(r => stillC.toBlob(r, "image/jpeg", 0.92));
-    await idbSet("bg", { blob, secs, still });
+    await idbSet("bg", { blob, secs, still, cam: activeCamId, w: W, h: H });
   }catch(e){ console.warn("Gagal nyimpen background", e); }
 }
 async function useBg(blob, secs){
@@ -361,6 +385,7 @@ async function loadSavedBg(){
   try{
     const saved = await idbGet("bg");
     if (!saved?.blob) return false;
+    if ((saved.cam && activeCamId && saved.cam !== activeCamId) || (saved.w && (saved.w !== W || saved.h !== H))) return false;   // kamera/resolusi beda -> background lama nggak valid
     if (saved.still){ const bmp = await createImageBitmap(saved.still); stillX.drawImage(bmp, 0, 0, W, H); }
     await useBg(saved.blob, saved.secs);
     return true;
@@ -460,7 +485,7 @@ function prepareNoise(){
 const dust = [];
 function spawnAt(i, outward){
   const gx = i % MW, gy = (i / MW) | 0, sx = W / MW, sy = H / MH, p = i * 4;
-  if (crowFlag && Math.random() < 0.02) addCrow((gx + 0.5) * sx, (gy + 0.5) * sy, !outward);
+  if (crowFlag && Math.random() < 0.03) addCrow((gx + 0.5) * sx, (gy + 0.5) * sy, !outward);
   const dk = crowFlag ? 0.3 : 1;
   const life = 0.6 + Math.random() * 0.8;
   dust.push({
@@ -503,7 +528,7 @@ btnToggle.onclick = toggle;
 /* Darurat pas live: langsung keliatan lagi + semua efek mati. */
 function panicReset(){
   setMode(0); clearHandState();
-  crows.length = 0; crowFlag = false; prayLastT = -1e9;
+  crows.length = 0; crowFlag = false; fiveLastT = -1e9; feathers.length = 0;
   state = "visible"; dust.length = 0; sparks.length = 0; waves.length = 0; bursts.length = 0;
   modeFlash = null; ringGhost = null;
   setStatus("Reset darurat: lu keliatan, semua efek mati.");
@@ -525,7 +550,7 @@ function transitionFrame(now){
   const p = state === "dissolving" ? ease : 1 - ease;
   readMask();
 
-  const SOFT = 0.1, th = p * (1 + SOFT) - SOFT, md = maskImg.data, ed = edgeImg.data, outward = state === "dissolving";
+  const SOFT = 0.14, th = p * (1 + SOFT) - SOFT, md = maskImg.data, ed = edgeImg.data, outward = state === "dissolving";
   const edgeFade = Math.min(1, k * 6, (1 - k) * 6);
   let budget = Math.round(380 * quality);
   for (let i = 0; i < MN; i++){
@@ -707,20 +732,21 @@ function readHands(){
     seen.add(side);
     const top = (res.gestures?.[i] || [])[0];
     const name = top?.categoryName || "", score = top?.score || 0;
-    const raw = [ext(wl, 5, 6, 7, 8), ext(wl, 9, 10, 11, 12), ext(wl, 13, 14, 15, 16), ext(wl, 17, 18, 19, 20)];
+    const raw = [ext(wl, 5, 6, 7, 8), ext(wl, 9, 10, 11, 12), ext(wl, 13, 14, 15, 16), ext(wl, 17, 18, 19, 20), ext(wl, 1, 2, 3, 4)];
     const hist = (fingerHist[side] ??= []);
     hist.push(raw); if (hist.length > 5) hist.shift();
-    const f = [0, 1, 2, 3].map(k => hist.reduce((n, s) => n + (s[k] ? 1 : 0), 0) * 2 > hist.length);
-    const [idx, mid, ring, pink] = f;
+    const f = [0, 1, 2, 3, 4].map(k => hist.reduce((n, s) => n + (s[k] ? 1 : 0), 0) * 2 > hist.length);
+    const [idx, mid, ring, pink, thumb] = f;
+    const five = idx && mid && ring && pink && (thumb || (name === "Open_Palm" && score > 0.7));
     let count = 0;
     if (idx && !mid && !ring && !pink) count = 1;
     else if (idx && mid && !ring && !pink) count = 2;
     else if (idx && mid && ring && !pink) count = 3;
-    else if (idx && mid && ring && pink) count = 4;
+    else if (idx && mid && ring && pink && !five) count = 4;
     else if (idx && !mid && !ring && pink) count = 5;      // 🤟
     const palmC = { x: (lm[0].x + lm[5].x + lm[17].x) / 3 * W, y: (lm[0].y + lm[5].y + lm[17].y) / 3 * H };
     return {
-      lm, name, score, idx, mid, ring, pink, count, side, pair: pairState(side, idx, mid, ring, pink, wl),
+      lm, name, score, idx, mid, ring, pink, count, side, five, thumb, pair: pairState(side, idx, mid, ring, pink, wl),
       open: (idx && mid && ring && pink) || (name === "Open_Palm" && score > 0.6),
       fist: (!idx && !mid && !ring && !pink) || (name === "Closed_Fist" && score > 0.6),
       thumbDown: name === "Thumb_Down" && score > 0.6,
@@ -797,6 +823,7 @@ function glowDot(p, r, rgb, a){
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
 }
 function label(text, x, y, color, alpha){
+  return;   // teks keterangan dimatiin biar tampilan bersih
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.font = `700 ${Math.round(26 * SC)}px "Bricolage Grotesque", system-ui, sans-serif`;
@@ -827,7 +854,7 @@ const MODE_COUNT = 5, HOLD = 0.8;
 const MODE_HUE = { 0: 45, 1: 310, 2: 190, 3: 275, 4: 160, 5: 200 };
 let actCand = 0, actT0 = 0, actProg = 0, actHand = null;
 function activation(now, fresh){
-  if (prayerHold){ actCand = 0; actProg = 0; return; }
+  if (fiveHold){ actCand = 0; actProg = 0; return; }
   if (!fresh) return;
   let want = 0, h = null;
   if (mode === 0){
@@ -1637,82 +1664,108 @@ function mode5(now, dt, fresh){
   drawHole(hole, now, dt);
 }
 
-/* ================= Menghilang Gagak (🙏) =================
-   Mode 0 saja: rapatin kedua tangan kayak berdoa ~0.8 dtk -> badan gelap, pecah jadi kawanan burung hitam.
-   Muncul lagi (jentik / Spasi) -> burung terbang balik ngumpul jadi badan. */
-let crowFlag = false, prayLastT = -1e9, prayT0 = 0, prayCtr = null, prayerHold = false;
-const crows = [];
+/* ================= Menghilang Gagak (🖐️ 5 jari, Mode 0) =================
+   Angkat 5 jari (telapak kebuka, jempol keluar), tahan diem ~1 dtk -> badan menggelap, pecah jadi kawanan gagak.
+   Muncul lagi (jentik / Spasi) -> gagak terbang balik ngumpul jadi badan. */
+const HOLD5 = 0.75;
+let crowFlag = false, fiveLastT = -1e9, fiveT0 = 0, fiveCtr = null, fiveStart = null, fiveHold = false, crowWind = 0, fiveBlock = 0;
+const crows = [], feathers = [];
 function addCrow(x, y, inward){
-  if (crows.length >= Math.round(260 * quality)) return;
-  const s = (11 + Math.random() * 14) * SC, ph = Math.random() * 6.28, fr = 11 + Math.random() * 6;
+  if (crows.length >= Math.round(380 * quality)) return;
+  const z = 0.65 + Math.random() * 0.95, s = (9 + Math.random() * 13) * z * SC, ph = Math.random() * 6.28, fr = (9 + Math.random() * 7) / Math.sqrt(z);
   if (!inward){
-    const life = 1.3 + Math.random() * 1.3, a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, sp = (160 + Math.random() * 300) * SC;
-    crows.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life, max: life, s, ph, fr, age: 0, inward: false });
+    const life = 1.5 + Math.random() * 1.4, a = -Math.PI / 2 + crowWind + (Math.random() - 0.5) * 2.2, sp = (130 + Math.random() * 330) * z * SC;
+    crows.push({ x, y, lx: x, ly: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, curl: (Math.random() - 0.5) * 1.8, life, max: life, s, ph, fr, age: 0, inward: false });
   } else {
-    const life = 0.9 + Math.random() * 0.8, a = -Math.PI / 2 + (Math.random() - 0.5) * 2.8, d = (350 + Math.random() * 500) * SC;
-    crows.push({ x0: x + Math.cos(a) * d, y0: y + Math.sin(a) * d, x1: x, y1: y, x, y, life, max: life, s, ph, fr, age: 0, inward: true });
+    const life = 0.9 + Math.random() * 0.9, a = -Math.PI / 2 + crowWind + (Math.random() - 0.5) * 2.6, d = (350 + Math.random() * 550) * z * SC;
+    crows.push({ x0: x + Math.cos(a) * d, y0: y + Math.sin(a) * d, x1: x, y1: y, x, y, lx: x, ly: y, life, max: life, s, ph, fr, age: 0, inward: true });
   }
 }
-function drawCrow(c, hd, al){
+function addFeather(x, y, vx, vy){
+  if (feathers.length >= Math.round(140 * quality)) return;
+  const life = 1.2 + Math.random() * 0.9;
+  feathers.push({ x, y, vx: vx * 0.15 + (Math.random() - 0.5) * 40 * SC, vy: vy * 0.1, life, max: life, s: (3 + Math.random() * 4) * SC, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 6, ph: Math.random() * 6 });
+}
+function crowShape(s, f, sg){
+  const tx = -s * 0.3 - s * 0.25 * f, ty = sg * s * (0.95 - 0.4 * Math.abs(f));
+  ctx.beginPath(); ctx.moveTo(s * 0.32, sg * s * 0.1);
+  ctx.quadraticCurveTo(s * 0.05, sg * s * (0.5 + 0.2 * f), tx, ty);
+  ctx.lineTo(tx - s * 0.14, ty - sg * s * 0.1); ctx.lineTo(tx - s * 0.08, ty - sg * s * 0.3);
+  ctx.lineTo(tx - s * 0.24, ty - sg * s * 0.34); ctx.lineTo(-s * 0.4, sg * s * 0.08); ctx.closePath(); ctx.fill();
+}
+function drawCrow(c, hd, al, trail){
   const s = c.s, f = Math.sin(c.age * c.fr + c.ph);
-  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(hd); ctx.globalAlpha = Math.max(0, Math.min(1, al));
-  ctx.fillStyle = "#07070c";
-  for (const sg of [-1, 1]){
-    ctx.beginPath(); ctx.moveTo(s * 0.3, sg * s * 0.1);
-    ctx.quadraticCurveTo(-s * 0.05, sg * s * (0.55 + 0.25 * f), -s * 0.3 - s * 0.25 * f, sg * s * (0.9 - 0.45 * Math.abs(f)));
-    ctx.lineTo(-s * 0.4, sg * s * 0.08); ctx.closePath(); ctx.fill();
-  }
+  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(hd); ctx.globalAlpha = Math.max(0, Math.min(1, al)) * (trail || 1);
+  ctx.fillStyle = trail ? "#0d0d16" : "#07070c";
+  crowShape(s, f, -1); crowShape(s, f, 1);
   ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * 0.2, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(s * 0.5, 0, s * 0.15, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(s * 0.62, -s * 0.05); ctx.lineTo(s * 0.88, 0); ctx.lineTo(s * 0.62, s * 0.05); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-s * 0.45, 0); ctx.lineTo(-s * 0.85, -s * 0.13); ctx.lineTo(-s * 0.85, s * 0.13); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(s * 0.62, -s * 0.05); ctx.lineTo(s * 0.9, 0); ctx.lineTo(s * 0.62, s * 0.05); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-s * 0.45, 0); ctx.lineTo(-s * 0.9, -s * 0.14); ctx.lineTo(-s * 0.82, 0); ctx.lineTo(-s * 0.9, s * 0.14); ctx.fill();
   ctx.restore();
 }
 function drawCrows(dt){
+  for (let i = feathers.length - 1; i >= 0; i--){
+    const p = feathers[i]; p.life -= dt;
+    if (p.life <= 0){ feathers[i] = feathers[feathers.length - 1]; feathers.pop(); continue; }
+    p.x += (p.vx + Math.sin(p.life * 5 + p.ph) * 30 * SC) * dt; p.y += (p.vy + 40 * SC) * dt; p.vy *= Math.pow(0.4, dt); p.rot += p.vr * dt;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, p.life / p.max * 2);
+    ctx.fillStyle = "#08080d"; ctx.beginPath(); ctx.ellipse(0, 0, p.s * 1.6, p.s * 0.45, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
   for (let i = crows.length - 1; i >= 0; i--){
     const c = crows[i];
-    c.life -= dt; c.age += dt;
+    c.life -= dt; c.age += dt; c.lx = c.x; c.ly = c.y;
     if (c.life <= 0){ crows[i] = crows[crows.length - 1]; crows.pop(); continue; }
     let al, hd;
     if (c.inward){
       const p = 1 - c.life / c.max, e = 1 - Math.pow(1 - p, 3);
       c.x = c.x0 + (c.x1 - c.x0) * e + Math.sin(c.age * 6 + c.ph) * 10 * SC * (1 - p);
       c.y = c.y0 + (c.y1 - c.y0) * e + Math.cos(c.age * 5 + c.ph) * 8 * SC * (1 - p);
-      hd = Math.atan2(c.y1 - c.y0, c.x1 - c.x0); al = p < 0.8 ? 1 : (1 - p) / 0.2;
+      hd = Math.atan2(c.y - c.ly || c.y1 - c.y0, c.x - c.lx || c.x1 - c.x0);
+      al = Math.min(1, c.age / 0.12) * (p < 0.8 ? 1 : (1 - p) / 0.2);
     } else {
-      c.vy -= 60 * SC * dt; c.x += c.vx * dt + Math.sin(c.age * 7 + c.ph) * 20 * SC * dt; c.y += c.vy * dt;
-      hd = Math.atan2(c.vy, c.vx); al = Math.min(1, c.life / c.max * 3);
+      const cs = Math.cos(c.curl * dt), sn = Math.sin(c.curl * dt), vx = c.vx * cs - c.vy * sn, vy = c.vx * sn + c.vy * cs;
+      c.vx = vx; c.vy = vy - 55 * SC * dt;
+      c.x += c.vx * dt + Math.sin(c.age * 7 + c.ph) * 18 * SC * dt; c.y += c.vy * dt;
+      hd = Math.atan2(c.vy, c.vx); al = Math.min(1, c.age / 0.12, c.life / c.max * 3);
+      if (Math.random() < dt * 2.2) addFeather(c.x, c.y, c.vx, c.vy);
     }
+    const dx = c.x - c.lx, dy = c.y - c.ly;
+    drawCrow({ ...c, x: c.x - dx * 4, y: c.y - dy * 4 }, hd, al, 0.12);
+    drawCrow({ ...c, x: c.x - dx * 2, y: c.y - dy * 2 }, hd, al, 0.25);
     drawCrow(c, hd, al);
   }
 }
-/* Pose berdoa: 2 tangan, jari ke atas, telapak/ujung jari/pergelangan saling nempel. */
-function prayerPose(){
-  if (hands.length < 2) return null;
-  const [a, b] = hands, avg = (a.size + b.size) / 2;
-  const upH = h => h.idx && h.mid && h.lm[12].y < h.lm[0].y - 0.06;
-  const px = (p, q) => Math.hypot((p.x - q.x) * W, (p.y - q.y) * H);
-  const cd = dist(a.center, b.center), td = px(a.lm[12], b.lm[12]), wd = px(a.lm[0], b.lm[0]);
-  if (upH(a) && upH(b) && cd < avg * 1.15 && td < avg * 0.95 && wd < avg * 1.3)
-    return { x: (a.center.x + b.center.x) / 2, y: (a.center.y + b.center.y) / 2 };
-  return null;
-}
-function prayerStep(now, fresh){
+function fiveStep(now, fresh){
+  // habis muncul/reset: tangan 5 jari harus diturunin dulu, biar nggak langsung kepicu lagi
+  if (now < fiveBlock){
+    if (fresh && hands.some(x => x.five)) fiveBlock = Math.max(fiveBlock, now + 500);
+    fiveLastT = -1e9; fiveHold = false; fiveT0 = 0; fiveStart = null; return;
+  }
   if (mode === 0 && state === "visible"){
-    if (fresh){ const p = prayerPose(); if (p){ prayCtr = p; prayLastT = now; } }
-  } else prayLastT = -1e9;
-  const held = now - prayLastT < 220;
-  prayerHold = held;
-  if (!held){ prayT0 = 0; return; }
-  if (!prayT0) prayT0 = now;
-  const prog = (now - prayT0) / 800, r = 80 * SC;
-  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
-  ctx.strokeStyle = "rgba(200,200,220,0.25)"; ctx.beginPath(); ctx.arc(prayCtr.x, prayCtr.y, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = "rgba(235,235,255,0.95)"; ctx.beginPath();
-  ctx.arc(prayCtr.x, prayCtr.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke();
-  ctx.restore();
-  label("Gagak", prayCtr.x, prayCtr.y - r - 24 * SC, "rgb(225,225,245)", prog * 1.5);
-  if (prog >= 1){ prayT0 = 0; prayLastT = -1e9; toggle(true); }
+    if (fresh){
+      const h = hands.find(x => x.five);
+      if (h){
+        if (now - fiveLastT > 220 || !fiveStart) fiveStart = { x: h.center.x, y: h.center.y };
+        fiveCtr = { x: h.center.x, y: h.center.y, size: h.size }; fiveLastT = now;
+      }
+    }
+  } else fiveLastT = -1e9;
+  const held = now - fiveLastT < 220;
+  fiveHold = held;
+  if (!held){ fiveT0 = 0; fiveStart = null; return; }
+  if (!fiveT0) fiveT0 = now;
+  if (dist(fiveCtr, fiveStart) > fiveCtr.size * 0.8){ fiveT0 = now; fiveStart = { x: fiveCtr.x, y: fiveCtr.y }; }   // tangan gerak/lambai -> ulang
+  const prog = (now - fiveT0) / 1000 / HOLD5;
+  if (prog > 0.08){
+    const pe = 1 - Math.pow(1 - Math.min(1, prog), 2), r = 70 * SC * (0.85 + 0.15 * pe);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 4 * SC;
+    ctx.strokeStyle = `rgba(210,210,235,${0.18 * pe})`; ctx.beginPath(); ctx.arc(fiveCtr.x, fiveCtr.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(240,240,255,${0.9 * pe})`; ctx.beginPath();
+    ctx.arc(fiveCtr.x, fiveCtr.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke();
+    ctx.restore();
+  }
+  if (prog >= 1){ fiveT0 = 0; fiveLastT = -1e9; crowWind = (Math.random() - 0.5) * 0.9; toggle(true); }
 }
 
 /* While vanishing/hidden: no new hand input, effects wind down on their own. */
@@ -1738,12 +1791,13 @@ function clearHandState(){
   resetOrb(); resetPortal(); resetSeal(); resetRift();
   lastVT = -1;
   blockDrawUntil = performance.now() + 800;
+  fiveBlock = performance.now() + 3500;
 }
 
 /* Tambah mode baru: bikin function mode4(now, dt, fresh), naikin MODE_COUNT, panggil di handEffects. */
 function handEffects(now, dt){
   const fresh = readHands();
-  prayerStep(now, fresh);
+  fiveStep(now, fresh);
   activation(now, fresh);
   if (mode === 1) mode1(now, dt, fresh);
   else if (mode === 2) mode2(now, dt, fresh);
@@ -1758,11 +1812,12 @@ function handEffects(now, dt){
 }
 
 /* ================= Main loop ================= */
-let prev = performance.now(), frameAvg = 1 / 60;
+let prev = performance.now(), frameAvg = 1 / 60, dtSm = 1 / 60;
 function loop(now){
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
-  frameAvg = frameAvg * 0.95 + dt * 0.05;
+  const rawDt = Math.min(0.05, (now - prev) / 1000); prev = now;
+  dtSm = dtSm * 0.7 + rawDt * 0.3; const dt = dtSm;      // timestep dihaluskan biar gerak nggak "kedut" kalau frame telat
+  frameAvg = frameAvg * 0.95 + rawDt * 0.05;
   quality = frameAvg > 1 / 32 ? 0.55 : frameAvg > 1 / 45 ? 0.8 : 1;
   if (!running) return;
   listen(now);
@@ -1805,7 +1860,7 @@ setMode(0);
 
 /* Jalan otomatis kalau dibuka sebagai Browser Source di OBS (atau pakai ?obs di URL). */
 if (window.obsstudio || new URLSearchParams(location.search).has("obs")){
-  document.body.classList.add("clean");
+  document.body.classList.add("clean", "obs");
   setTimeout(() => btnStart.click(), 400);
 }
 
@@ -1813,6 +1868,7 @@ if (window.obsstudio || new URLSearchParams(location.search).has("obs")){
 addEventListener("keydown", e => {
   if (e.code === "Space"){ e.preventDefault(); toggle(); }
   else if (e.key === "Escape") panicReset();
+  else if (e.key === "v" || e.key === "V") nextCam();
   else if (e.key === "b" || e.key === "B") captureBg();
   else if (e.key === "k" || e.key === "K") startCalib();
   else if (["0", "1", "2", "3", "4", "5"].includes(e.key)) setMode(+e.key);
