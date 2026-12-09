@@ -104,6 +104,7 @@
       <label><input type="radio" name="mode" value="0" checked> Mati</label>
       <label><input type="radio" name="mode" value="2"> Mode 1 ✌️ Petir & segel neon</label>
       <label><input type="radio" name="mode" value="4"> Mode 2 🖼️ Portal filter</label>
+      <label><input type="radio" name="mode" value="3"> Mode 3 🎭 Topeng hacker</label>
     </div>
     <p class="note" id="modeNote"></p>
     <label class="check"><input type="checkbox" id="mirror" checked> Cerminin layar (biar gambar & tulisan kebaca)</label>
@@ -119,9 +120,11 @@
     <dt>👍 tahan</dt><dd>hilang (debu) / muncul lagi, tanpa suara</dd>
     <dt>✌️ tahan</dt><dd>aktifin Mode 1 (petir & segel)</dd>
     <dt>4 jari tahan</dt><dd>aktifin Mode 2 (jempol dilipat)</dd>
+    <dt>3 jari tahan</dt><dd>aktifin Mode 3 (kartu jadi topeng)</dd>
+    <dt>M</dt><dd>Mode 3: lempar kartu / lepas topeng</dd>
     <dt>N / P</dt><dd>filter portal berikut / sebelumnya</dd>
     <dt>👎 tahan</dt><dd>matiin mode</dd>
-    <dt>0 / 1 / 2</dt><dd>ganti mode lewat keyboard</dd>
+    <dt>0 / 1 / 2 / 3</dt><dd>ganti mode lewat keyboard</dd>
     <dt>H</dt><dd>sembunyiin / munculin panel</dd>
     <dt>F</dt><dd>layar penuh</dd>
   </dl>
@@ -139,13 +142,16 @@ const statusEl = $("#status"), detectEl = $("#detect");
 const btnStart = $("#btnStart"), btnBg = $("#btnBg"), btnCalib = $("#btnCalib"), btnToggle = $("#btnToggle");
 const volEl = $("#vol"), hfEl = $("#hf"), cool = $("#cool"), durEl = $("#dur"), snapOn = $("#snapOn"), mirrorEl = $("#mirror");
 const MODE_NOTES = {
-  0: "Belum ada mode aktif. Tahan ✌️ = Mode 1, 4 jari = Mode 2. Hilang/muncul: tahan 👍 (debu) atau 🖐️ (gagak).",
+  0: "Belum ada mode aktif. Tahan ✌️ = Mode 1, 4 jari = Mode 2, 3 jari = Mode 3. Hilang/muncul: tahan 👍 (debu) atau 🖐️ (gagak).",
   2: "✌️ renggang = petir di jari. Rapetin telunjuk + jari tengah, gambar lingkaran = segel kebentuk. Pisahin tangan, satuin lagi = DUAR. Tahan 👎 buat matiin mode.",
-  4: "Bikin bingkai pakai telunjuk & jempol kedua tangan buat buka portal. Telunjuk ketemu jempol = ganti filter. Tahan 👎 buat matiin mode."
+  4: "Bikin bingkai pakai telunjuk & jempol kedua tangan buat buka portal. Telunjuk ketemu jempol = ganti filter. Tahan 👎 buat matiin mode.",
+  3: "🖐️ Buka telapak (tahan bentar) = kartu melayang ke depan kamera terus nempel jadi topeng hacker di muka. Kepal tangan = topeng pecah. Tahan 👎 buat matiin mode."
 };
 let mode = 0, modeFlash = null;
 function setMode(m, fromGesture = false){
-  if (m !== 0 && m !== 2 && m !== 4) m = 0;
+  if (m !== 0 && m !== 2 && m !== 3 && m !== 4) m = 0;
+  if (m === 3) ensureFace();
+  if (mode === 3 && m !== 3) maskLeave();
   if (mode === 1 && m !== 1 && strokes.length) releaseDrawing();
   if (mode === 3 && m !== 3 && orb) detonate();
   if (mode === 2 && m !== 2 && seal) blowSeal();
@@ -880,7 +886,7 @@ function activation(now, fresh){
   if (!fresh) return;
   let want = 0, h = null;
   if (mode === 0){
-    h = hands.find(x => x.count === 2 || x.count === 4);
+    h = hands.find(x => x.count === 2 || x.count === 3 || x.count === 4);
     if (h) want = h.count;
   } else {
     h = hands.find(x => x.thumbDown);
@@ -1774,11 +1780,190 @@ function vanishStep(now, fresh){
   if (prog >= 1){ vgT0 = 0; vgLast = -1e9; vgStart = null; toggle(false); }
 }
 
+
+/* ================= Mode 3: Topeng Hacker (kartu melayang ke kamera -> nempel jadi topeng) ================= */
+const FACE_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const EYE_L = [263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466];
+const EYE_R = [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246];
+const FACE_IDX = [...new Set([...OVAL, ...EYE_L, ...EYE_R])];
+const CODE = "01<>/{}$#=+*ABCDEF";
+let faceLM = null, faceLoading = false, faceVT = -1, facePts = null, faceSeen = -1e9, faceTick = 0;
+let mask3 = { phase: "idle", t0: 0, from: null, openT0: 0, openLast: -1e9, fistT0: 0, fistLast: -1e9, a: 0, fade: 1, fromHand: null };
+async function ensureFace(){
+  if (faceLM || faceLoading) return;
+  faceLoading = true;
+  try{
+    const { FilesetResolver, FaceLandmarker } = await importVision();
+    const files = await FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+    const opts = d => ({ baseOptions: { modelAssetPath: FACE_URL, delegate: d }, runningMode: "VIDEO", numFaces: 1,
+      minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+    try { faceLM = await FaceLandmarker.createFromOptions(files, opts("GPU")); }
+    catch { faceLM = await FaceLandmarker.createFromOptions(files, opts("CPU")); }
+  }catch(e){ console.error(e); setStatus("Model wajah gagal dimuat (cek internet), Mode 3 nggak bisa jalan.", true); }
+  faceLoading = false;
+}
+function readFace(dt){
+  if (faceLM && video.currentTime !== faceVT && !(quality < 1 && (faceTick++ & 1))){
+    faceVT = video.currentTime;
+    let res; try { res = faceLM.detectForVideo(video, performance.now()); } catch { res = null; }
+    const lm = res?.faceLandmarks?.[0];
+    if (lm){
+      faceSeen = performance.now();
+      if (!facePts){ facePts = {}; for (const i of FACE_IDX) facePts[i] = { x: lm[i].x * W, y: lm[i].y * H, tx: lm[i].x * W, ty: lm[i].y * H }; }
+      for (const i of FACE_IDX){ const p = facePts[i]; p.tx = lm[i].x * W; p.ty = lm[i].y * H; }
+    }
+  }
+  if (facePts) for (const i of FACE_IDX){ const p = facePts[i]; p.x = approach(p.x, p.tx, dt, 26); p.y = approach(p.y, p.ty, dt, 26); }
+}
+function faceGeom(){
+  if (!facePts) return null;
+  let sx = 0, sy = 0, top = 1e9, bottom = -1e9;
+  for (const i of OVAL){ const p = facePts[i]; sx += p.x; sy += p.y; if (p.y < top) top = p.y; if (p.y > bottom) bottom = p.y; }
+  const a = facePts[234], b = facePts[454], t = facePts[10], c = facePts[152];
+  return { cx: sx / OVAL.length, cy: sy / OVAL.length, w: Math.hypot(b.x - a.x, b.y - a.y), h: Math.hypot(t.x - c.x, t.y - c.y), top, bottom, roll: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+const faceFresh = () => performance.now() - faceSeen < 500;
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function drawCard(x, y, w, h, rot, flip, a){
+  if (a <= 0.01) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(Math.max(0.03, Math.abs(flip)), 1); ctx.globalAlpha = Math.min(1, a);
+  const r = w * 0.09;
+  rr(-w / 2, -h / 2, w, h, r);
+  const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, "#07180f"); g.addColorStop(1, "#020805");
+  ctx.fillStyle = g; ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = "rgba(60,255,150,.07)";
+  for (let yy = -h / 2; yy < h / 2; yy += w * 0.07) ctx.fillRect(-w / 2, yy, w, 1.6 * SC);
+  ctx.strokeStyle = "rgba(80,255,170,.9)"; ctx.fillStyle = "rgba(110,255,200,.95)"; ctx.lineWidth = 2.2 * SC;
+  if (flip >= 0){
+    ctx.beginPath(); ctx.ellipse(0, -h * 0.05, w * 0.3, h * 0.33, 0, 0, Math.PI * 2); ctx.stroke();
+    for (const sx of [-1, 1]){ ctx.beginPath(); ctx.moveTo(sx * w * 0.06, -h * 0.1); ctx.lineTo(sx * w * 0.22, -h * 0.13); ctx.lineTo(sx * w * 0.2, -h * 0.07); ctx.closePath(); ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(-w * 0.12, h * 0.1); ctx.lineTo(w * 0.12, h * 0.1); ctx.stroke();
+    for (let k = 0; k < 4; k++){ ctx.fillRect(-w * 0.34, h * (0.33 + k * 0.045), w * (0.25 + ((k * 37) % 40) / 100), 2.2 * SC); }
+  } else {
+    for (let k = 1; k <= 4; k++){ const d = w * 0.09 * k; ctx.beginPath(); ctx.moveTo(0, -d * 1.6); ctx.lineTo(d, 0); ctx.lineTo(0, d * 1.6); ctx.lineTo(-d, 0); ctx.closePath(); ctx.stroke(); }
+    for (let k = 0; k < 6; k++){ ctx.fillRect(-w * 0.4, -h * 0.4 + k * h * 0.16, w * 0.12, 2.2 * SC); ctx.fillRect(w * 0.28, -h * 0.4 + k * h * 0.16, w * 0.12, 2.2 * SC); }
+  }
+  ctx.restore();
+  rr(-w / 2, -h / 2, w, h, r);
+  ctx.lineWidth = 3 * SC; ctx.strokeStyle = "rgba(90,255,180,.95)"; ctx.shadowColor = "#3dffa8"; ctx.shadowBlur = 18 * SC; ctx.stroke();
+  ctx.restore();
+}
+function poly(idx){ idx.forEach((k, i) => { const p = facePts[k]; if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath(); }
+function drawMask(a, reveal, now, jit){
+  const g = faceGeom(); if (!g || a <= 0.01) return;
+  ctx.save();
+  if (jit) ctx.translate((Math.random() - 0.5) * jit, (Math.random() - 0.5) * jit);
+  ctx.globalAlpha = Math.min(1, a);
+  if (reveal < 1){ ctx.beginPath(); ctx.rect(0, g.top - 8 * SC, W, (g.bottom - g.top + 16 * SC) * reveal); ctx.clip(); }
+  ctx.beginPath(); poly(OVAL); poly(EYE_L); poly(EYE_R);
+  const gr = ctx.createLinearGradient(0, g.top, 0, g.bottom); gr.addColorStop(0, "rgba(4,24,15,.94)"); gr.addColorStop(1, "rgba(2,10,6,.96)");
+  ctx.fillStyle = gr; ctx.fill("evenodd");
+  ctx.save(); ctx.clip("evenodd");
+  const t = now / 1000, cw = 17 * SC, bh = Math.max(1, g.bottom - g.top), cols = Math.ceil(g.w * 1.3 / cw), x0 = g.cx - cols * cw / 2;
+  ctx.font = `700 ${Math.round(15 * SC)}px "Courier New", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (let c = 0; c < cols; c++){
+    const sp = 70 + (c * 37) % 90, off = ((c * 53) % 97) / 97 * bh, head = g.top + (t * sp + off) % bh;
+    for (let k = 0; k < 15; k++){
+      let y = head - k * cw * 1.05; if (y < g.top) y += bh;
+      ctx.fillStyle = k === 0 ? "rgba(215,255,235,.95)" : `rgba(45,255,142,${((1 - k / 15) * 0.7).toFixed(2)})`;
+      ctx.fillText(CODE[(c * 7 + k * 13 + Math.floor(t * 6 + c)) % CODE.length], x0 + c * cw, y);
+    }
+  }
+  const sy = g.top + ((t * 0.55) % 1) * bh, sg = ctx.createLinearGradient(0, sy - 30 * SC, 0, sy + 30 * SC);
+  sg.addColorStop(0, "rgba(120,255,200,0)"); sg.addColorStop(0.5, "rgba(120,255,200,.22)"); sg.addColorStop(1, "rgba(120,255,200,0)");
+  ctx.fillStyle = sg; ctx.fillRect(g.cx - g.w, sy - 30 * SC, g.w * 2, 60 * SC);
+  const gl = ctx.createLinearGradient(g.cx - g.w / 2, g.top, g.cx + g.w / 2, g.bottom); gl.addColorStop(0, "rgba(255,255,255,.14)"); gl.addColorStop(0.45, "rgba(255,255,255,0)");
+  ctx.fillStyle = gl; ctx.fillRect(g.cx - g.w, g.top, g.w * 2, bh);
+  ctx.restore();
+  ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "round";
+  ctx.lineWidth = 2.4 * SC; ctx.strokeStyle = "rgba(70,255,170,.85)"; ctx.beginPath(); poly(OVAL); ctx.stroke();
+  ctx.lineWidth = 2 * SC; ctx.strokeStyle = "rgba(130,255,215,.95)"; ctx.beginPath(); poly(EYE_L); poly(EYE_R); ctx.stroke();
+  ctx.restore();
+}
+const easeOut3 = k => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
+const easeIO3 = k => { k = Math.min(1, Math.max(0, k)); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+function maskReset(){ mask3.phase = "idle"; mask3.a = 0; mask3.fade = 1; mask3.openT0 = 0; mask3.openLast = -1e9; mask3.fistT0 = 0; mask3.fistLast = -1e9; }
+function launchCard(from){ mask3.phase = "card"; mask3.t0 = performance.now(); mask3.from = { x: from.x, y: from.y }; mask3.a = 0; mask3.fade = 1; }
+function maskBreak(){ if (mask3.phase === "worn" || mask3.phase === "morph"){ mask3.phase = "break"; mask3.t0 = performance.now(); } else if (mask3.phase === "card") maskReset(); }
+function maskLeave(){ maskBreak(); }
+function maskKey(){
+  if (mode !== 3) setMode(3);
+  if (state !== "visible") return;
+  if (mask3.phase === "idle") launchCard({ x: W * 0.8, y: H * 0.8 }); else maskBreak();
+}
+function maskIdle(now, dt){
+  if (mask3.phase === "idle") return;
+  if (mask3.phase === "card"){ maskReset(); return; }
+  mask3.fade -= dt * 3;
+  if (mask3.fade <= 0){ maskReset(); return; }
+  drawMask(mask3.fade, 1, now, 0);
+}
+function mode3(now, dt, fresh){
+  const live = mode === 3;
+  if (mask3.phase !== "idle") readFace(dt);
+  const g = faceGeom(), ok = !!g && faceFresh();
+  if (mask3.phase === "idle"){
+    if (!live) return;
+    if (fresh){
+      const h = hands.find(x => x.open || x.five);
+      if (h){ if (now - mask3.openLast > 260) mask3.openT0 = now; mask3.openLast = now; mask3.fromHand = { x: h.palm.x, y: h.palm.y }; }
+    }
+    if (now - mask3.openLast < 260 && now - mask3.openT0 > 450 && faceLM){ mask3.openT0 = 0; mask3.openLast = -1e9; launchCard(mask3.fromHand); }
+    return;
+  }
+  if (mask3.phase === "card"){
+    const T = (now - mask3.t0) / 1000, C = g ? { x: g.cx, y: g.cy } : { x: W / 2, y: H / 2 }, fh = g ? g.h : H * 0.4, S = mask3.from;
+    const A = { x: W / 2 + (C.x - W / 2) * 0.4, y: H * 0.4 };
+    let x, y, sc, rot = Math.sin(T * 3) * 0.12;
+    if (T < 0.6){ const k = easeOut3(T / 0.6); x = S.x + (A.x - S.x) * k; y = S.y + (A.y - S.y) * k; sc = 0.3 + 1.8 * k; }
+    else if (T < 1.1){ x = A.x + Math.sin(T * 5) * 6 * SC; y = A.y + Math.cos(T * 4) * 6 * SC; sc = 2.1 + 0.06 * Math.sin(T * 6); }
+    else { const k = easeIO3((T - 1.1) / 0.6); x = A.x + (C.x - A.x) * k; y = A.y + (C.y - A.y) * k; sc = 2.1 - 1.05 * k; rot = rot * (1 - k) + (g ? g.roll : 0) * k; }
+    const flip = Math.cos((1 - easeOut3(T / 1.0)) * Math.PI * 5);
+    drawCard(x, y, fh * 0.72 * sc, fh * 1.02 * sc, rot, flip, 1);
+    if (Math.random() < 0.8) addSpark(x + (Math.random() - 0.5) * fh * 0.6 * sc, y + (Math.random() - 0.5) * fh * sc, (Math.random() - 0.5) * 80 * SC, (Math.random() - 0.5) * 80 * SC, 0.4 + Math.random() * 0.4, (2 + Math.random() * 2.5) * SC, 150);
+    if (T >= 1.7){
+      if (ok){ mask3.phase = "morph"; mask3.t0 = now; }
+      else if (T > 4){ for (let i = 0; i < 24; i++){ const a = Math.random() * 6.28, sp = (60 + Math.random() * 160) * SC; addSpark(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6, 3 * SC, 150); } maskReset(); }
+    }
+    return;
+  }
+  if (mask3.phase === "morph"){
+    const k = Math.min(1, (now - mask3.t0) / 700);
+    if (g){
+      drawCard(g.cx, g.cy, g.h * 0.76, g.h * 1.07, g.roll, 1, 1 - k);
+      drawMask(1, k, now, 0);
+      const sy = g.top + (g.bottom - g.top) * k;
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = "rgba(150,255,215,.55)"; ctx.fillRect(g.cx - g.w * 0.7, sy - 2 * SC, g.w * 1.4, 4 * SC); ctx.restore();
+    }
+    if (k >= 1){ mask3.phase = "worn"; mask3.a = 1; shockwave(g ? g.cx : W / 2, g ? g.cy : H / 2, 60 * SC, 150); }
+    return;
+  }
+  if (mask3.phase === "worn"){
+    mask3.a = approach(mask3.a, ok ? 1 : 0, dt, 12);
+    drawMask(mask3.a, 1, now, 0);
+    if (live && fresh){
+      const h = hands.find(x => x.fist);
+      if (h){ if (now - mask3.fistLast > 260) mask3.fistT0 = now; mask3.fistLast = now; }
+    }
+    if (live && now - mask3.fistLast < 260 && now - mask3.fistT0 > 350){ mask3.fistLast = -1e9; maskBreak(); }
+    return;
+  }
+  if (mask3.phase === "break"){
+    const k = (now - mask3.t0) / 650;
+    if (k >= 1){ maskReset(); return; }
+    drawMask(1 - k, 1, now, 14 * SC * k);
+    if (g) for (let i = 0; i < 7; i++){ const p = facePts[OVAL[(Math.random() * OVAL.length) | 0]], a = Math.random() * 6.28, sp = (80 + Math.random() * 220) * SC; addSpark(p.x, p.y, Math.cos(a) * sp, Math.sin(a) * sp - 40 * SC, 0.5 + Math.random() * 0.5, (2 + Math.random() * 3) * SC, 150); }
+  }
+}
+
 /* While vanishing/hidden: no new hand input, effects wind down on their own. */
 function handEffectsIdle(now, dt){
   hands = []; victory = []; actCand = 0; actProg = 0; drawing = false;
   if (mode === 2) mode2(now, dt, false);
   else if (mode === 4) mode4(now, dt, false);
+  maskIdle(now, dt);
 
   drawBursts(dt);
   drawWaves(dt);
@@ -1795,6 +1980,7 @@ function clearHandState(){
   lastVT = -1;
   blockDrawUntil = performance.now() + 800;
   fiveBlock = performance.now() + 3500;
+  maskReset();
   vgBlock = performance.now() + 2500; vgLast = -1e9; vgT0 = 0; vgStart = null;
 }
 
@@ -1806,6 +1992,7 @@ function handEffects(now, dt){
   activation(now, fresh);
   if (mode === 2) mode2(now, dt, fresh);
   else if (mode === 4) mode4(now, dt, fresh);
+  if (mode === 3 || mask3.phase !== "idle") mode3(now, dt, fresh && mode === 3);
 
   drawBursts(dt);
   drawWaves(dt);
@@ -1874,7 +2061,8 @@ addEventListener("keydown", e => {
   else if (e.key === "v" || e.key === "V") nextCam();
   else if (e.key === "b" || e.key === "B") captureBg();
   else if (e.key === "k" || e.key === "K") startCalib();
-  else if (["0", "1", "2"].includes(e.key)) setMode([0, 2, 4][+e.key]);
+  else if (["0", "1", "2", "3"].includes(e.key)) setMode([0, 2, 4, 3][+e.key]);
+  else if (e.key === "m" || e.key === "M") maskKey();
   else if (e.key === "n" || e.key === "N") nextFilter(1);
   else if (e.key === "p" || e.key === "P") nextFilter(-1);
   else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
