@@ -892,41 +892,7 @@ function activation(now, fresh){
   } else { actCand = want; actT0 = now; actProg = 0; actHand = h; }
 }
 let ringGhost = null;
-function drawActivation(now){
-  if (actCand && actProg > 0.1 && actHand){
-    ringGhost = { c: { ...actHand.center }, prog: actProg, hue: actCand === -1 ? 40 : MODE_HUE[actCand], a: 1 };
-  } else if (ringGhost){
-    ringGhost.a -= 0.08;
-    if (ringGhost.a > 0){
-      const g = ringGhost, r = 70 * SC;
-      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
-      ctx.strokeStyle = `hsla(${g.hue},100%,65%,${0.9 * g.a})`; ctx.beginPath();
-      ctx.arc(g.c.x, g.c.y, r * (1 + (1 - g.a) * 0.3), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, g.prog)); ctx.stroke();
-      ctx.restore();
-    } else ringGhost = null;
-  }
-  if (actCand && actProg > 0.1 && actHand){
-    const c = actHand.center, hue = actCand === -1 ? 40 : MODE_HUE[actCand];
-    const pe = 1 - Math.pow(1 - Math.min(1, actProg), 2), r = 70 * SC * (0.85 + 0.15 * pe);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
-    ctx.strokeStyle = `hsla(${hue},100%,65%,0.25)`; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = `hsla(${hue},100%,65%,0.95)`; ctx.beginPath();
-    ctx.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, actProg)); ctx.stroke();
-    ctx.restore();
-    label(actCand === -1 ? "Matiin mode" : `Mode ${actCand}`, c.x, c.y - r - 24 * SC, `hsl(${hue},100%,72%)`, actProg * 1.5);
-  }
-  if (modeFlash){
-    const k = (now - modeFlash.t) / 1200;
-    if (k >= 1) modeFlash = null;
-    else {
-      ctx.save(); ctx.globalCompositeOperation = "lighter";
-      ctx.lineWidth = (10 * (1 - k) + 1) * SC; ctx.strokeStyle = `hsla(${modeFlash.hue},100%,65%,${1 - k})`;
-      ctx.beginPath(); ctx.arc(modeFlash.x, modeFlash.y, (70 + k * 160) * SC, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-      label(modeFlash.text, modeFlash.x, modeFlash.y - (100 + k * 30) * SC, `hsl(${modeFlash.hue},100%,75%)`, 1 - k);
-    }
-  }
-}
+function drawActivation(now){ ringGhost = null; modeFlash = null; }   // lingkaran countdown dimatiin
 
 /* ================= Mode 1: draw with one finger, fist to burst ================= */
 const HUES = [310, 190, 270, 45, 150];
@@ -1779,14 +1745,6 @@ function fiveStep(now, fresh){
   if (!fiveT0) fiveT0 = now;
   if (dist(fiveCtr, fiveStart) > fiveCtr.size * 0.8){ fiveT0 = now; fiveStart = { x: fiveCtr.x, y: fiveCtr.y }; }   // tangan gerak/lambai -> ulang
   const prog = (now - fiveT0) / 1000 / HOLD5;
-  if (prog > 0.08){
-    const pe = 1 - Math.pow(1 - Math.min(1, prog), 2), r = 70 * SC * (0.85 + 0.15 * pe);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 4 * SC;
-    ctx.strokeStyle = `rgba(210,210,235,${0.18 * pe})`; ctx.beginPath(); ctx.arc(fiveCtr.x, fiveCtr.y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = `rgba(240,240,255,${0.9 * pe})`; ctx.beginPath();
-    ctx.arc(fiveCtr.x, fiveCtr.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke();
-    ctx.restore();
-  }
   if (prog >= 1){ fiveT0 = 0; fiveLastT = -1e9; crowWind = (Math.random() - 0.5) * 0.9; toggle(true); }
 }
 
@@ -1813,14 +1771,6 @@ function vanishStep(now, fresh){
   if (now - vgLast > 260){ vgT0 = 0; vgStart = null; return; }
   if (dist(vgCtr, vgStart) > vgCtr.size * 0.9){ vgT0 = now; vgStart = { x: vgCtr.x, y: vgCtr.y }; }   // tangan gerak -> ulang
   const prog = (now - vgT0) / 1000 / HOLDV;
-  if (!hid && prog > 0.1){
-    const pe = 1 - Math.pow(1 - Math.min(1, prog), 2), r = 64 * SC * (0.85 + 0.15 * pe);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 4 * SC;
-    ctx.strokeStyle = `rgba(255,170,230,${0.18 * pe})`; ctx.beginPath(); ctx.arc(vgCtr.x, vgCtr.y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,200,240,${0.9 * pe})`; ctx.beginPath();
-    ctx.arc(vgCtr.x, vgCtr.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke();
-    ctx.restore();
-  }
   if (prog >= 1){ vgT0 = 0; vgLast = -1e9; vgStart = null; toggle(false); }
 }
 
