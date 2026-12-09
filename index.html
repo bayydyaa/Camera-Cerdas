@@ -58,13 +58,13 @@
 <body>
 <video id="cam" class="hidden-media" playsinline muted></video>
 <canvas id="stage" width="1280" height="720"></canvas>
-<div id="hint">Klik “Nyalain kamera & mic” buat mulai.</div>
+<div id="hint">Klik “Nyalain kamera” buat mulai.</div>
 
 <aside id="panel">
   <h1>Jentik Hilang ✌️</h1>
   <p id="status">Kamera belum nyala.</p>
 
-  <button id="btnStart" class="primary">Nyalain kamera & mic</button>
+  <button id="btnStart" class="primary">Nyalain kamera</button>
   <label>Kamera <output id="camHint">(klik buat ganti, atau tekan V)</output></label>
   <div id="camList" class="camlist"></div>
   <button id="btnBg" disabled>Rekam ruangan kosong (5 detik)</button>
@@ -74,7 +74,7 @@
   <button id="btnLink">Salin link buat OBS</button>
 
   <div class="group">
-    <h2>Deteksi jentik</h2>
+    <h2>Deteksi jentik (opsional)</h2>
     <label>Volume mic <output id="lvl">0%</output></label>
     <div class="meter"><div class="fill" id="fillVol"></div><div class="mark" id="markVol"></div></div>
     <label for="vol">Ambang volume <output id="volOut">25%</output></label>
@@ -89,7 +89,7 @@
     <input type="range" id="cool" min="0.8" max="4" step="0.1" value="1.5">
 
     <p id="detect">Belum ada suara yang dicek.</p>
-    <label class="check"><input type="checkbox" id="snapOn" checked> Jentik jari aktif</label>
+    <label class="check"><input type="checkbox" id="snapOn"> Jentik jari (opsional, butuh mic)</label>
   </div>
 
   <div class="group">
@@ -102,11 +102,8 @@
     <h2>Mode efek tangan</h2>
     <div class="modes">
       <label><input type="radio" name="mode" value="0" checked> Mati</label>
-      <label><input type="radio" name="mode" value="1"> Mode 1 ☝️ Gambar di udara</label>
       <label><input type="radio" name="mode" value="2"> Mode 2 ✌️ Petir & segel neon</label>
-      <label><input type="radio" name="mode" value="3"> Mode 3 🔮 Bola plasma</label>
       <label><input type="radio" name="mode" value="4"> Mode 4 🖼️ Portal filter</label>
-      <label><input type="radio" name="mode" value="5"> Mode 5 🕳️ Lubang hitam</label>
     </div>
     <p class="note" id="modeNote"></p>
     <label class="check"><input type="checkbox" id="mirror" checked> Cerminin layar (biar gambar & tulisan kebaca)</label>
@@ -116,18 +113,15 @@
     <dt>Spasi</dt><dd>hilang / muncul manual</dd>
     <dt>Esc</dt><dd>darurat: langsung muncul + efek mati</dd>
     <dt>V</dt><dd>ganti kamera (webcam / Osmo)</dd>
-    <dt>🖐️ tahan</dt><dd>5 jari diem = hilang jadi gagak (pas Mode 0)</dd>
+    <dt>🖐️ tahan</dt><dd>hilang jadi gagak (pas Mode 0) / muncul lagi</dd>
     <dt>B</dt><dd>rekam ruangan kosong</dd>
     <dt>K</dt><dd>kalibrasi jentik</dd>
-    <dt>☝️ tahan</dt><dd>aktifin Mode 1</dd>
-    <dt>✌️ tahan</dt><dd>aktifin Mode 2</dd>
-    <dt>3 jari tahan</dt><dd>aktifin Mode 3</dd>
+    <dt>👍 tahan</dt><dd>hilang (debu) / muncul lagi, tanpa suara</dd>
+    <dt>✌️ tahan</dt><dd>aktifin Mode 2 (petir & segel)</dd>
     <dt>4 jari tahan</dt><dd>aktifin Mode 4 (jempol dilipat)</dd>
-    <dt>🤟 tahan</dt><dd>aktifin Mode 5</dd>
     <dt>N / P</dt><dd>filter portal berikut / sebelumnya</dd>
-    <dt>C</dt><dd>hapus gambar (Mode 1)</dd>
     <dt>👎 tahan</dt><dd>matiin mode</dd>
-    <dt>0–5</dt><dd>ganti mode lewat keyboard</dd>
+    <dt>0 / 2 / 4</dt><dd>ganti mode lewat keyboard</dd>
     <dt>H</dt><dd>sembunyiin / munculin panel</dd>
     <dt>F</dt><dd>layar penuh</dd>
   </dl>
@@ -145,15 +139,13 @@ const statusEl = $("#status"), detectEl = $("#detect");
 const btnStart = $("#btnStart"), btnBg = $("#btnBg"), btnCalib = $("#btnCalib"), btnToggle = $("#btnToggle");
 const volEl = $("#vol"), hfEl = $("#hf"), cool = $("#cool"), durEl = $("#dur"), snapOn = $("#snapOn"), mirrorEl = $("#mirror");
 const MODE_NOTES = {
-  0: "Belum ada mode aktif. Tahan ☝️ = Mode 1, ✌️ = Mode 2, 3 jari = Mode 3, 4 jari = Mode 4, 🤟 = Mode 5.",
-  1: "☝️ Telunjuk buat gambar, kepal tangan buat ngebuyarin. Tahan 👎 buat matiin mode.",
+  0: "Belum ada mode aktif. Tahan ✌️ = Mode 2, 4 jari = Mode 4. Hilang/muncul: tahan 👍 (debu) atau 🖐️ (gagak).",
   2: "✌️ renggang = petir di jari. Rapetin telunjuk + jari tengah, gambar lingkaran = segel kebentuk. Pisahin tangan, satuin lagi = DUAR. Tahan 👎 buat matiin mode.",
-  3: "🖐️ Buka telapak buat ngisi bola plasma, kepal tangan buat ledakin. Tahan 👎 buat matiin mode.",
-  4: "Bikin bingkai pakai telunjuk & jempol kedua tangan buat buka portal. Telunjuk ketemu jempol = ganti filter. Tahan 👎 buat matiin mode.",
-  5: "✌️ Angkat 2 jari terus puter-puter (±2-3 putaran pelan) sampai cincin penuh = lubang hitam muncul & nyedot sekitarnya. Kepal tangan = runtuh & meledak. Tahan 👎 buat matiin mode."
+  4: "Bikin bingkai pakai telunjuk & jempol kedua tangan buat buka portal. Telunjuk ketemu jempol = ganti filter. Tahan 👎 buat matiin mode."
 };
 let mode = 0, modeFlash = null;
 function setMode(m, fromGesture = false){
+  if (m !== 0 && m !== 2 && m !== 4) m = 0;
   if (mode === 1 && m !== 1 && strokes.length) releaseDrawing();
   if (mode === 3 && m !== 3 && orb) detonate();
   if (mode === 2 && m !== 2 && seal) blowSeal();
@@ -191,12 +183,12 @@ try{
   const saved = JSON.parse(localStorage.getItem("jentik-settings") || "{}");
   SETTINGS.forEach(id => { if (saved[id] != null){ $("#" + id).value = saved[id]; $("#" + id).dispatchEvent(new Event("input")); } });
   if (saved.mirror != null) $("#mirror").checked = saved.mirror;
-  if (saved.snapOn != null) $("#snapOn").checked = saved.snapOn;
+  if (saved.snapOn2 != null) $("#snapOn").checked = saved.snapOn2;
 }catch{}
 function saveSettings(){
   try{
     const o = {}; SETTINGS.forEach(id => o[id] = $("#" + id).value);
-    o.mirror = $("#mirror").checked; o.snapOn = $("#snapOn").checked;
+    o.mirror = $("#mirror").checked; o.snapOn2 = $("#snapOn").checked;
     localStorage.setItem("jentik-settings", JSON.stringify(o));
   }catch{}
 }
@@ -228,7 +220,7 @@ btnStart.onclick = async () => {
   btnStart.disabled = true;
   try{
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("mediaDevices kosong"), { name: "NoMediaDevices" });
-    setStatus("Minta izin kamera & mic…");
+    setStatus("Minta izin kamera…");
     stream = await openStream("");
     const want = await pickCamera();
     const track = stream.getVideoTracks()[0];
@@ -259,7 +251,7 @@ btnStart.onclick = async () => {
     $("#hint").style.display = "none";
     for (const b of [btnBg, btnCalib, btnToggle]) b.disabled = false;
     btnStart.textContent = "Kamera & mic nyala";
-    setStatus(noMic ? "Kamera nyala, tapi mic NGGAK kebuka, jadi jentik nggak kedeteksi. Pakai Spasi buat hilang/muncul. Lagi muat AI…" : "Lagi muat AI pemisah badan & deteksi tangan…");
+    setStatus(noMic && snapOn.checked ? "Kamera nyala, tapi mic NGGAK kebuka, jadi jentik nggak kedeteksi. Pakai 👍 atau Spasi. Lagi muat AI…" : "Lagi muat AI pemisah badan & deteksi tangan…");
     loadSavedBg().then(ok => setDetect(ok ? "Background tersimpan dipakai. Laptop kegeser? Rekam ulang (B)." : "Belum ada background buat kamera ini. Rekam ruangan kosong dulu (B).", ok ? "" : "no", true));
     loadAI();
   }catch(e){
@@ -277,21 +269,15 @@ const camSel = $("#camSel");
 let noMic = false;
 async function openStream(deviceId){
   const vid = { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-  try{
-    noMic = false;
-    return await navigator.mediaDevices.getUserMedia({ video: vid, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  }catch(e1){
-    console.warn("video+audio gagal", e1);
+  if (snapOn.checked){
     try{
-      const st = await navigator.mediaDevices.getUserMedia({ video: vid });
-      noMic = true; return st;
-    }catch(e2){
-      try{
-        const st = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true });
-        noMic = true; return st;
-      }catch(e3){ e3.firstErr = e1; throw e3; }
-    }
+      noMic = false;
+      return await navigator.mediaDevices.getUserMedia({ video: vid, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    }catch(e1){ console.warn("video+audio gagal", e1); }
   }
+  noMic = true;
+  try{ return await navigator.mediaDevices.getUserMedia({ video: vid }); }
+  catch(e2){ return await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true }); }
 }
 let camDevs = [], activeCamId = "";
 const camList = $("#camList");
@@ -344,7 +330,7 @@ async function loadAI(){
     gesture = await make(GestureRecognizer, { baseOptions: { modelAssetPath: GEST_URL }, runningMode: "VIDEO", numHands: 2,
       minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
     lastMaskVT = -1; maskFresh = true; readMask();
-    setStatus(bgReady ? "Siap! Jentik buat hilang." : "AI siap. Sekarang rekam ruangan kosong dulu.");
+    setStatus(bgReady ? "Siap! Tahan 👍 buat hilang." : "AI siap. Sekarang rekam ruangan kosong dulu.");
   }catch(e){
     console.error(e);
     setStatus("AI gagal dimuat (cek internet). Trik tetap jalan pakai mode cadangan, efek ✌️ mati.", true);
@@ -380,7 +366,7 @@ async function captureBg(){
   const blob = new Blob(chunks, { type: mime });
   await useBg(blob, secs);
   btnBg.disabled = false;
-  setStatus("Ruangan kosong kerekam. Balik ke posisi, terus jentik buat hilang.");
+  setStatus("Ruangan kosong kerekam. Balik ke posisi, terus tahan 👍 buat hilang.");
   try{
     const still = await new Promise(r => stillC.toBlob(r, "image/jpeg", 0.92));
     await idbSet("bg", { blob, secs, still, cam: activeCamId, w: W, h: H });
@@ -611,7 +597,8 @@ function transitionFrame(now){
   if (k >= 1){
     state = outward ? "hidden" : "visible";
     if (outward) clearHandState();
-    setStatus(state === "hidden" ? "Lu lagi hilang. Jentik lagi buat muncul." : "Lu keliatan. Jentik buat hilang.");
+    vgBlock = Math.max(vgBlock, performance.now() + 1200);
+    setStatus(state === "hidden" ? "Lu lagi hilang. Tahan 👍 atau 🖐️ (atau Spasi) buat muncul." : "Lu keliatan. Tahan 👍 buat hilang (🖐️ = gagak).");
     setTimeout(prepareNoise, 60);
   }
 }
@@ -766,6 +753,7 @@ function readHands(){
       open: (idx && mid && ring && pink) || (name === "Open_Palm" && score > 0.6),
       fist: (!idx && !mid && !ring && !pink) || (name === "Closed_Fist" && score > 0.6),
       thumbDown: name === "Thumb_Down" && score > 0.6,
+      thumbUp: name === "Thumb_Up" && score > 0.6,
       size: dist(lm[0], lm[9]) * W,
       center: { x: lm[9].x * W, y: lm[9].y * H },
       palm: palmC,
@@ -866,7 +854,7 @@ function drawWaves(dt){
 }
 
 /* ================= Mode activation by finger count, 👎 to turn off ================= */
-const MODE_COUNT = 5, HOLD = 0.8;
+const HOLD = 0.8;
 const MODE_HUE = { 0: 45, 1: 310, 2: 190, 3: 275, 4: 160, 5: 200 };
 let actCand = 0, actT0 = 0, actProg = 0, actHand = null;
 function activation(now, fresh){
@@ -874,7 +862,7 @@ function activation(now, fresh){
   if (!fresh) return;
   let want = 0, h = null;
   if (mode === 0){
-    h = hands.find(x => x.count >= 1 && x.count <= MODE_COUNT);
+    h = hands.find(x => x.count === 2 || x.count === 4);
     if (h) want = h.count;
   } else {
     h = hands.find(x => x.thumbDown);
@@ -1784,14 +1772,45 @@ function fiveStep(now, fresh){
   if (prog >= 1){ fiveT0 = 0; fiveLastT = -1e9; crowWind = (Math.random() - 0.5) * 0.9; toggle(true); }
 }
 
+
+/* ===== Hilang / muncul TANPA suara: tahan 👍 (atau 🖐️ pas lagi hilang) ===== */
+const HOLDV = 0.7;
+let vgT0 = 0, vgLast = -1e9, vgCtr = null, vgStart = null, vgBlock = 0;
+function vanishStep(now, fresh){
+  const hid = state === "hidden";
+  if (!hid && state !== "visible"){ vgLast = -1e9; vgT0 = 0; vgStart = null; return; }
+  if (!bgReady) return;
+  if (now < vgBlock){
+    // habis hilang/muncul: tangan harus diturunin dulu, biar nggak langsung kepicu lagi
+    if (fresh && hands.some(x => x.thumbUp || x.five)) vgBlock = Math.max(vgBlock, now + 500);
+    vgLast = -1e9; vgT0 = 0; vgStart = null; return;
+  }
+  if (fresh){
+    const h = hands.find(x => x.thumbUp || (hid && x.five));
+    if (h){
+      if (now - vgLast > 260 || !vgStart){ vgStart = { x: h.center.x, y: h.center.y }; vgT0 = now; }
+      vgCtr = { x: h.center.x, y: h.center.y, size: h.size }; vgLast = now;
+    }
+  }
+  if (now - vgLast > 260){ vgT0 = 0; vgStart = null; return; }
+  if (dist(vgCtr, vgStart) > vgCtr.size * 0.9){ vgT0 = now; vgStart = { x: vgCtr.x, y: vgCtr.y }; }   // tangan gerak -> ulang
+  const prog = (now - vgT0) / 1000 / HOLDV;
+  if (!hid && prog > 0.1){
+    const pe = 1 - Math.pow(1 - Math.min(1, prog), 2), r = 64 * SC * (0.85 + 0.15 * pe);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 4 * SC;
+    ctx.strokeStyle = `rgba(255,170,230,${0.18 * pe})`; ctx.beginPath(); ctx.arc(vgCtr.x, vgCtr.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,200,240,${0.9 * pe})`; ctx.beginPath();
+    ctx.arc(vgCtr.x, vgCtr.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke();
+    ctx.restore();
+  }
+  if (prog >= 1){ vgT0 = 0; vgLast = -1e9; vgStart = null; toggle(false); }
+}
+
 /* While vanishing/hidden: no new hand input, effects wind down on their own. */
 function handEffectsIdle(now, dt){
   hands = []; victory = []; actCand = 0; actProg = 0; drawing = false;
-  if (mode === 1) mode1(now, dt, false);
-  else if (mode === 2) mode2(now, dt, false);
-  else if (mode === 3) mode3(now, dt, false);
+  if (mode === 2) mode2(now, dt, false);
   else if (mode === 4) mode4(now, dt, false);
-  else if (mode === 5) mode5(now, dt, false);
 
   drawBursts(dt);
   drawWaves(dt);
@@ -1808,18 +1827,17 @@ function clearHandState(){
   lastVT = -1;
   blockDrawUntil = performance.now() + 800;
   fiveBlock = performance.now() + 3500;
+  vgBlock = performance.now() + 2500; vgLast = -1e9; vgT0 = 0; vgStart = null;
 }
 
 /* Tambah mode baru: bikin function mode4(now, dt, fresh), naikin MODE_COUNT, panggil di handEffects. */
 function handEffects(now, dt){
   const fresh = readHands();
+  vanishStep(now, fresh);
   fiveStep(now, fresh);
   activation(now, fresh);
-  if (mode === 1) mode1(now, dt, fresh);
-  else if (mode === 2) mode2(now, dt, fresh);
-  else if (mode === 3) mode3(now, dt, fresh);
+  if (mode === 2) mode2(now, dt, fresh);
   else if (mode === 4) mode4(now, dt, fresh);
-  else if (mode === 5) mode5(now, dt, fresh);
 
   drawBursts(dt);
   drawWaves(dt);
@@ -1845,6 +1863,7 @@ function loop(now){
     if (segmenter && ++warmTick % 20 === 0) readMask();
   } else if (state === "hidden"){
     drawBg(ctx, W, H);
+    vanishStep(now, readHands());
     handEffectsIdle(now, dt);
   } else {
     transitionFrame(now);
@@ -1887,10 +1906,9 @@ addEventListener("keydown", e => {
   else if (e.key === "v" || e.key === "V") nextCam();
   else if (e.key === "b" || e.key === "B") captureBg();
   else if (e.key === "k" || e.key === "K") startCalib();
-  else if (["0", "1", "2", "3", "4", "5"].includes(e.key)) setMode(+e.key);
+  else if (["0", "2", "4"].includes(e.key)) setMode(+e.key);
   else if (e.key === "n" || e.key === "N") nextFilter(1);
   else if (e.key === "p" || e.key === "P") nextFilter(-1);
-  else if (e.key === "c" || e.key === "C"){ strokes = []; curStroke = null; }
   else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
   else if (e.key === "f" || e.key === "F"){
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
