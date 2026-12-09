@@ -1900,7 +1900,7 @@ function maskIdle(now, dt){
   if (mask3.fade <= 0){ maskReset(); return; }
   drawMask(mask3.fade, 1, now, 0);
 }
-function mode3(now, dt, fresh){
+function maskStep(now, dt, fresh){
   const live = mode === 3;
   if (mask3.phase !== "idle") readFace(dt);
   const g = faceGeom(), ok = !!g && faceFresh();
@@ -1992,7 +1992,7 @@ function handEffects(now, dt){
   activation(now, fresh);
   if (mode === 2) mode2(now, dt, fresh);
   else if (mode === 4) mode4(now, dt, fresh);
-  if (mode === 3 || mask3.phase !== "idle") mode3(now, dt, fresh && mode === 3);
+  if (mode === 3 || mask3.phase !== "idle") maskStep(now, dt, fresh && mode === 3);
 
   drawBursts(dt);
   drawWaves(dt);
