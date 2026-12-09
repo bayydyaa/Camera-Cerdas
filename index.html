@@ -486,7 +486,7 @@ function prepareNoise(){
 const dust = [];
 function spawnAt(i, outward){
   const gx = i % MW, gy = (i / MW) | 0, sx = W / MW, sy = H / MH, p = i * 4;
-  if (crowFlag && Math.random() < 0.03) addCrow((gx + 0.5) * sx, (gy + 0.5) * sy, !outward);
+  if (crowFlag && Math.random() < 0.05) addCrow((gx + 0.5) * sx, (gy + 0.5) * sy, !outward);
   const dk = crowFlag ? 0.3 : 1;
   const life = 0.6 + Math.random() * 0.8;
   dust.push({
@@ -522,14 +522,14 @@ function drawDust(dt){
 function toggle(crow){
   if (!running) return;
   if (!bgReady){ setStatus("Rekam ruangan kosong dulu (tombol atau tekan B).", true); return; }
-  if (state === "visible"){ crowFlag = crow === true; if (hands[0] && !crowFlag) shockwave(hands[0].center.x, hands[0].center.y, 40 * SC, 30); releaseDrawing(); state = "dissolving"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
-  else if (state === "hidden"){ clearHandState(); state = "reappearing"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
+  if (state === "visible"){ crowFlag = crow === true; crowBurst = false; if (hands[0] && !crowFlag) shockwave(hands[0].center.x, hands[0].center.y, 40 * SC, 30); releaseDrawing(); state = "dissolving"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
+  else if (state === "hidden"){ clearHandState(); crowBurst = false; state = "reappearing"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
 }
 btnToggle.onclick = toggle;
 /* Darurat pas live: langsung keliatan lagi + semua efek mati. */
 function panicReset(){
   setMode(0); clearHandState();
-  crows.length = 0; crowFlag = false; fiveLastT = -1e9; feathers.length = 0;
+  crows.length = 0; crowFlag = false; crowBurst = true; fiveLastT = -1e9; feathers.length = 0;
   state = "visible"; dust.length = 0; sparks.length = 0; waves.length = 0; bursts.length = 0;
   modeFlash = null; ringGhost = null;
   setStatus("Reset darurat: lu keliatan, semua efek mati.");
@@ -572,7 +572,12 @@ function transitionFrame(now){
 
   personX.globalCompositeOperation = "source-over";
   personX.clearRect(0, 0, W, H);
+  if (crowFlag){
+    const g = outward ? Math.min(1, k * 4) : Math.max(0, 1 - k * 3.2);
+    personX.filter = `grayscale(${g.toFixed(2)}) contrast(${(1 + 0.55 * g).toFixed(2)}) brightness(${(1 - 0.12 * g).toFixed(2)})`;
+  }
   personX.drawImage(video, 0, 0, W, H);
+  personX.filter = "none";
   personX.globalCompositeOperation = "destination-in";
   personX.imageSmoothingEnabled = true;
   personX.drawImage(maskC, 0, 0, W, H);
@@ -588,6 +593,19 @@ function transitionFrame(now){
     ctx.drawImage(video, 0, 0, W, H);
     ctx.globalAlpha = Math.max(0, mix); drawBg(ctx, W, H); ctx.globalAlpha = 1;
   } else drawBg(ctx, W, H);
+  if (crowFlag){
+    const wash = 0.42 * Math.pow(Math.sin(Math.PI * Math.min(1, k * 1.05)), 1.4);
+    ctx.fillStyle = `rgba(255,255,255,${wash.toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+    if (!crowBurst && k > 0.08){
+      crowBurst = true;
+      let sx = 0, sy = 0, n = 0;
+      for (let i = 0; i < MN; i += 3) if (conf[i] > 0.5){ sx += i % MW; sy += (i / MW) | 0; n++; }
+      const cx = n ? (sx / n + 0.5) * (W / MW) : W / 2, cy = n ? (sy / n + 0.5) * (H / MH) : H / 2;
+      const cnt = Math.round(70 * quality);
+      for (let j = 0; j < cnt; j++) addCrow(cx + (Math.random() - 0.5) * W * 0.18, cy + (Math.random() - 0.5) * H * 0.3, !outward);
+      shockwave(cx, cy, 50 * SC, 0);
+    }
+  }
   ctx.drawImage(personC, 0, 0);
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
   ctx.drawImage(edgeC, 0, 0, W, H);
@@ -1672,13 +1690,13 @@ function mode5(now, dt, fresh){
    Angkat 5 jari (telapak kebuka, jempol keluar), tahan diem ~1 dtk -> badan menggelap, pecah jadi kawanan gagak.
    Muncul lagi (jentik / Spasi) -> gagak terbang balik ngumpul jadi badan. */
 const HOLD5 = 0.75;
-let crowFlag = false, fiveLastT = -1e9, fiveT0 = 0, fiveCtr = null, fiveStart = null, fiveHold = false, crowWind = 0, fiveBlock = 0;
+let crowBurst = true, crowFlag = false, fiveLastT = -1e9, fiveT0 = 0, fiveCtr = null, fiveStart = null, fiveHold = false, crowWind = 0, fiveBlock = 0;
 const crows = [], feathers = [];
 function addCrow(x, y, inward){
-  if (crows.length >= Math.round(380 * quality)) return;
-  const z = 0.65 + Math.random() * 0.95, s = (9 + Math.random() * 13) * z * SC, ph = Math.random() * 6.28, fr = (9 + Math.random() * 7) / Math.sqrt(z);
+  if (crows.length >= Math.round(520 * quality)) return;
+  const z = Math.random() < 0.07 ? 2.2 + Math.random() * 1.2 : 0.7 + Math.random() * 1.1, s = (9 + Math.random() * 13) * z * SC, ph = Math.random() * 6.28, fr = (9 + Math.random() * 7) / Math.sqrt(z);
   if (!inward){
-    const life = 1.5 + Math.random() * 1.4, a = -Math.PI / 2 + crowWind + (Math.random() - 0.5) * 2.2, sp = (130 + Math.random() * 330) * z * SC;
+    const life = 1.7 + Math.random() * 1.7, a = -Math.PI / 2 + crowWind + (Math.random() - 0.5) * 2.2, sp = (130 + Math.random() * 330) * z * SC;
     crows.push({ x, y, lx: x, ly: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, curl: (Math.random() - 0.5) * 1.8, life, max: life, s, ph, fr, age: 0, inward: false });
   } else {
     const life = 0.9 + Math.random() * 0.9, a = -Math.PI / 2 + crowWind + (Math.random() - 0.5) * 2.6, d = (350 + Math.random() * 550) * z * SC;
@@ -1686,9 +1704,9 @@ function addCrow(x, y, inward){
   }
 }
 function addFeather(x, y, vx, vy){
-  if (feathers.length >= Math.round(140 * quality)) return;
-  const life = 1.2 + Math.random() * 0.9;
-  feathers.push({ x, y, vx: vx * 0.15 + (Math.random() - 0.5) * 40 * SC, vy: vy * 0.1, life, max: life, s: (3 + Math.random() * 4) * SC, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 6, ph: Math.random() * 6 });
+  if (feathers.length >= Math.round(300 * quality)) return;
+  const life = 1.8 + Math.random() * 1.6;
+  feathers.push({ x, y, vx: vx * 0.15 + (Math.random() - 0.5) * 40 * SC, vy: vy * 0.1, life, max: life, s: (3.5 + Math.random() * 5) * SC, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 6, ph: Math.random() * 6 });
 }
 function crowShape(s, f, sg){
   const tx = -s * 0.3 - s * 0.25 * f, ty = sg * s * (0.95 - 0.4 * Math.abs(f));
@@ -1732,7 +1750,7 @@ function drawCrows(dt){
       c.vx = vx; c.vy = vy - 55 * SC * dt;
       c.x += c.vx * dt + Math.sin(c.age * 7 + c.ph) * 18 * SC * dt; c.y += c.vy * dt;
       hd = Math.atan2(c.vy, c.vx); al = Math.min(1, c.age / 0.12, c.life / c.max * 3);
-      if (Math.random() < dt * 2.2) addFeather(c.x, c.y, c.vx, c.vy);
+      if (Math.random() < dt * 4.5) addFeather(c.x, c.y, c.vx, c.vy);
     }
     const dx = c.x - c.lx, dy = c.y - c.ly;
     drawCrow({ ...c, x: c.x - dx * 4, y: c.y - dy * 4 }, hd, al, 0.12);
