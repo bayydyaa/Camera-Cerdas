@@ -107,14 +107,13 @@
       <label><input type="radio" name="mode" value="5"> Mode 5 🕳️ Lubang hitam</label>
     </div>
     <p class="note" id="modeNote"></p>
-    <p class="note">🤙 Tahan jempol + kelingking = kartu hacker muncul. ☝️ = kartu melayang muter di atas telunjuk. Jepit pakai telunjuk + tengah dirapetin (kartu ikut arah jari), tahan sebentar, terus renggangin lebar = kartu kepotong, ngumpul di celah jari, melayang ke depan muka, nyusun jadi kartu & nyatu ke muka. 🤙 lagi = kartu copot. Bisa barengan sama mode apa aja.</p>
     <label class="check"><input type="checkbox" id="mirror" checked> Cerminin layar (biar gambar & tulisan kebaca)</label>
-    <label class="check"><input type="checkbox" id="diag"> Diagnostik (D): liat apa yang kebaca AI. Matiin pas live!</label>
   </div>
 
   <dl class="keys">
     <dt>Spasi</dt><dd>hilang / muncul manual</dd>
     <dt>Esc</dt><dd>darurat: langsung muncul + efek mati</dd>
+    <dt>🙏 tahan</dt><dd>hilang jadi gagak (pas Mode 0)</dd>
     <dt>B</dt><dd>rekam ruangan kosong</dd>
     <dt>K</dt><dd>kalibrasi jentik</dd>
     <dt>☝️ tahan</dt><dd>aktifin Mode 1</dd>
@@ -126,9 +125,6 @@
     <dt>C</dt><dd>hapus gambar (Mode 1)</dd>
     <dt>👎 tahan</dt><dd>matiin mode</dd>
     <dt>0–5</dt><dd>ganti mode lewat keyboard</dd>
-    <dt>🤙 tahan</dt><dd>kartu hacker muncul. ☝️ = kartu muter di jari. 2 jari rapet → renggangin lebar = kartu ke muka. 🤙 lagi = copot</dd>
-    <dt>G</dt><dd>filter muka langsung nyala / mati (tanpa kartu)</dd>
-    <dt>D</dt><dd>diagnostik: kerangka tangan, skor jari, fps, cahaya</dd>
     <dt>H</dt><dd>sembunyiin / munculin panel</dd>
     <dt>F</dt><dd>layar penuh</dd>
   </dl>
@@ -147,7 +143,7 @@ const btnStart = $("#btnStart"), btnBg = $("#btnBg"), btnCalib = $("#btnCalib"),
 const volEl = $("#vol"), hfEl = $("#hf"), cool = $("#cool"), durEl = $("#dur"), snapOn = $("#snapOn"), mirrorEl = $("#mirror");
 const MODE_NOTES = {
   0: "Belum ada mode aktif. Tahan ☝️ = Mode 1, ✌️ = Mode 2, 3 jari = Mode 3, 4 jari = Mode 4, 🤟 = Mode 5.",
-  1: "☝️ Telunjuk = gambar. ✌️ Telunjuk + tengah = berhenti gambar (pena diangkat). ✊ Kepal = gambarnya meledak. Tahan 👎 buat matiin mode.",
+  1: "☝️ Telunjuk buat gambar, kepal tangan buat ngebuyarin. Tahan 👎 buat matiin mode.",
   2: "✌️ renggang = petir di jari. Rapetin telunjuk + jari tengah, gambar lingkaran = segel kebentuk. Pisahin tangan, satuin lagi = DUAR. Tahan 👎 buat matiin mode.",
   3: "🖐️ Buka telapak buat ngisi bola plasma, kepal tangan buat ledakin. Tahan 👎 buat matiin mode.",
   4: "Bikin bingkai pakai telunjuk & jempol kedua tangan buat buka portal. Telunjuk ketemu jempol = ganti filter. Tahan 👎 buat matiin mode.",
@@ -171,10 +167,11 @@ function setMode(m, fromGesture = false){
   blockDrawUntil = performance.now() + 600;
   if (fromGesture && actHand){
     const c = actHand.center, hue = MODE_HUE[m];
-    modeFlash = { x: c.x, y: c.y, t: performance.now(), text: m ? `Mode ${m} · ${MODE_NAME[m]}` : "Mode mati", hue };
-    burst(c.x, c.y, 70, 420, [hue, hue + 40, 50], 0.9, 1.1);
-    shockwave(c.x, c.y, 50 * SC, hue);
-    impact(c.x, c.y, hue, 0.35);
+    modeFlash = { x: c.x, y: c.y, t: performance.now(), text: m ? `Mode ${m} aktif` : "Mode mati", hue };
+    for (let i = 0; i < 40; i++){
+      const a = Math.random() * Math.PI * 2, sp = (150 + Math.random() * 250) * SC;
+      addSpark(c.x, c.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6 + Math.random() * 0.5, (3 + Math.random() * 4) * SC, hue);
+    }
   }
 }
 document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener("change", () => setMode(+r.value)));
@@ -214,14 +211,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const mk = () => { const c = document.createElement("canvas"); return [c, c.getContext("2d", { willReadFrequently: true })]; };
 
 let W = 1280, H = 720, SC = 1;
-const MW = 400; let MH = 225, MN = MW * MH;
+const MW = 320; let MH = 180, MN = MW * MH;
 const [personC, personX] = mk(), [maskC, maskX] = mk(), [smallC, smallX] = mk(), [smallBgC, smallBgX] = mk(), [stillC, stillX] = mk(), [edgeC, edgeX] = mk();
 let edgeImg = null, warmTick = 0;
 let maskImg = null, conf = null, smallPix = null, noiseF = null, maskFresh = true;
 
 let stream = null, running = false, bgReady = false;
-let state = "visible", animStart = 0, countdown = 0, recLeft = 0, quality = 1, capturing = false;
-let segmenter = null, gesture = null, makeTask = null, FaceLandmarkerCls = null;
+let state = "visible", animStart = 0, countdown = 0, recLeft = 0, quality = 1;
+let segmenter = null, gesture = null;
 
 /* ================= Start ================= */
 btnStart.onclick = async () => {
@@ -298,18 +295,16 @@ async function importVision(){
 }
 async function loadAI(){
   try{
-    const { FilesetResolver, ImageSegmenter, GestureRecognizer, FaceLandmarker } = await importVision();
+    const { FilesetResolver, ImageSegmenter, GestureRecognizer } = await importVision();
     const files = await FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
     const make = async (Cls, opts) => {
       try { return await Cls.createFromOptions(files, { ...opts, baseOptions: { ...opts.baseOptions, delegate: "GPU" } }); }
       catch { return await Cls.createFromOptions(files, { ...opts, baseOptions: { ...opts.baseOptions, delegate: "CPU" } }); }
     };
-    makeTask = make; FaceLandmarkerCls = FaceLandmarker;
     segmenter = await make(ImageSegmenter, { baseOptions: { modelAssetPath: SEG_URL }, runningMode: "VIDEO", outputConfidenceMasks: true, outputCategoryMask: false });
     gesture = await make(GestureRecognizer, { baseOptions: { modelAssetPath: GEST_URL }, runningMode: "VIDEO", numHands: 2,
       minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
     lastMaskVT = -1; maskFresh = true; readMask();
-    loadFace();                                   // muat di belakang, dipakai pas 🤙
     setStatus(bgReady ? "Siap! Jentik buat hilang." : "AI siap. Sekarang rekam ruangan kosong dulu.");
   }catch(e){
     console.error(e);
@@ -323,42 +318,34 @@ let bgUrl = null, bgDur = 5, curV = null, nxtV = null, fadeStart = 0, fadeA = 0;
 
 btnBg.onclick = captureBg;
 async function captureBg(){
-  if (!running || capturing || countdown || recLeft || state !== "visible") return;
-  capturing = true; btnBg.disabled = true;
-  let rec = null;
-  try{
-    for (let c = 5; c >= 1; c--){ countdown = c; setStatus(`Keluar dari frame… ${c}`); await sleep(1000); }
-    countdown = 0;
+  if (!running || countdown || recLeft || state !== "visible") return;
+  btnBg.disabled = true;
+  for (let c = 5; c >= 1; c--){ countdown = c; setStatus(`Keluar dari frame… ${c}`); await sleep(1000); }
+  countdown = 0;
 
-    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(m => MediaRecorder.isTypeSupported(m));
-    rec = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 8e6 });
-    const chunks = [];
-    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    const stopped = new Promise(r => rec.onstop = r);
-    const t0 = performance.now();
-    rec.start();
-    for (let s = 5; s >= 1; s--){
-      recLeft = s; setStatus(`Ngerekam ruangan kosong… ${s}`);
-      if (s === 3) stillX.drawImage(video, 0, 0, W, H);
-      await sleep(1000);
-    }
-    rec.stop(); await stopped; recLeft = 0;
-    const secs = (performance.now() - t0) / 1000;
-
-    const blob = new Blob(chunks, { type: mime || "video/webm" });
-    await useBg(blob, secs);
-    setStatus("Ruangan kosong kerekam. Balik ke posisi, terus jentik buat hilang.");
-    try{
-      const still = await new Promise(r => stillC.toBlob(r, "image/jpeg", 0.92));
-      await idbSet("bg", { blob, secs, still, w: W, h: H });
-    }catch(e){ console.warn("Gagal nyimpen background", e); }
-  }catch(e){
-    console.error(e);
-    try { if (rec && rec.state !== "inactive") rec.stop(); } catch {}
-    setStatus("Gagal ngerekam ruangan kosong. Coba lagi.", true);
-  }finally{
-    countdown = 0; recLeft = 0; capturing = false; btnBg.disabled = false;
+  const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(m => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType: mime, videoBitsPerSecond: 8e6 });
+  const chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const stopped = new Promise(r => rec.onstop = r);
+  const t0 = performance.now();
+  rec.start();
+  for (let s = 5; s >= 1; s--){
+    recLeft = s; setStatus(`Ngerekam ruangan kosong… ${s}`);
+    if (s === 3) stillX.drawImage(video, 0, 0, W, H);
+    await sleep(1000);
   }
+  rec.stop(); await stopped; recLeft = 0;
+  const secs = (performance.now() - t0) / 1000;
+
+  const blob = new Blob(chunks, { type: mime });
+  await useBg(blob, secs);
+  btnBg.disabled = false;
+  setStatus("Ruangan kosong kerekam. Balik ke posisi, terus jentik buat hilang.");
+  try{
+    const still = await new Promise(r => stillC.toBlob(r, "image/jpeg", 0.92));
+    await idbSet("bg", { blob, secs, still });
+  }catch(e){ console.warn("Gagal nyimpen background", e); }
 }
 async function useBg(blob, secs){
   if (bgUrl) URL.revokeObjectURL(bgUrl);
@@ -374,7 +361,6 @@ async function loadSavedBg(){
   try{
     const saved = await idbGet("bg");
     if (!saved?.blob) return false;
-    if (saved.w && saved.h && Math.abs(saved.w / saved.h - W / H) > 0.02) return false;   // beda kamera/rasio: background lama nggak cocok
     if (saved.still){ const bmp = await createImageBitmap(saved.still); stillX.drawImage(bmp, 0, 0, W, H); }
     await useBg(saved.blob, saved.secs);
     return true;
@@ -413,8 +399,6 @@ function drawBg(c, w, h){
 
 /* ================= Person mask (live, every frame) ================= */
 let lastMaskVT = -1; maskFresh = true;
-const sharpen = v => { v = (v - 0.3) / 0.4; v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };   // tegasin tepi mask, buang halo
-let mx0 = new Int32Array(MW), mx1 = new Int32Array(MW), mskW = 0;
 function readMask(){
   if (video.currentTime === lastMaskVT) return;
   lastMaskVT = video.currentTime;
@@ -428,19 +412,12 @@ function readMask(){
         const cm = ms.length > 1 ? ms[1] : ms[0];
         if (!cm) return;
         const a = cm.getAsFloat32Array(), w = cm.width, h = cm.height;
-        // cuma model 1-mask yang perlu ditebak kebalik atau nggak; kalau ada 2 mask, indeks 1 pasti orang
-        const inv = ms.length < 2 && (a[2 * w + 2] + a[2 * w + w - 3]) / 2 > 0.5;
-        if (mskW !== w){
-          mskW = w;
-          for (let x = 0; x < MW; x++){ mx0[x] = Math.min(w - 1, ((x + 0.25) / MW * w) | 0); mx1[x] = Math.min(w - 1, ((x + 0.75) / MW * w) | 0); }
-        }
+        const inv = (a[2 * w + 2] + a[2 * w + w - 3]) / 2 > 0.5;
         for (let y = 0; y < MH; y++){
-          const r0 = Math.min(h - 1, ((y + 0.25) / MH * h) | 0) * w, r1 = Math.min(h - 1, ((y + 0.75) / MH * h) | 0) * w;
+          const row = Math.min(h - 1, ((y + 0.5) / MH * h) | 0) * w;
           for (let x = 0; x < MW; x++){
-            // rata-rata 4 sampel per sel (anti-alias), bukan ambil 1 titik
-            let v = (a[r0 + mx0[x]] + a[r0 + mx1[x]] + a[r1 + mx0[x]] + a[r1 + mx1[x]]) * 0.25;
+            let v = a[row + Math.min(w - 1, ((x + 0.5) / MW * w) | 0)];
             if (inv) v = 1 - v;
-            v = sharpen(v);
             const j = y * MW + x;
             conf[j] = maskFresh ? v : conf[j] * 0.4 + v * 0.6;
           }
@@ -455,10 +432,8 @@ function readMask(){
   const b = smallBgX.getImageData(0, 0, MW, MH).data;
   for (let i = 0, p = 0; i < MN; i++, p += 4){
     const d = Math.abs(smallPix[p] - b[p]) + Math.abs(smallPix[p + 1] - b[p + 1]) + Math.abs(smallPix[p + 2] - b[p + 2]);
-    const v = d > 60 ? 1 : d > 35 ? (d - 35) / 25 : 0;
-    conf[i] = maskFresh ? v : conf[i] * 0.4 + v * 0.6;
+    conf[i] = d > 60 ? 1 : d > 35 ? (d - 35) / 25 : 0;
   }
-  maskFresh = false;
 }
 
 /* ================= Dissolve noise (prepared ahead, no hitch) ================= */
@@ -474,17 +449,10 @@ function prepareNoise(){
     }
   }
   for (let i = 0; i < MN; i++) f[i] += Math.random() * 0.14;
-  // rank-uniform lewat histogram (O(N)), jauh lebih ringan dari sort
-  let mn = Infinity, mxv = -Infinity;
-  for (let i = 0; i < MN; i++){ if (f[i] < mn) mn = f[i]; if (f[i] > mxv) mxv = f[i]; }
-  const B = 4096, sc = (B - 1) / ((mxv - mn) || 1), cnt = new Uint32Array(B), cdf = new Float64Array(B);
-  for (let i = 0; i < MN; i++) cnt[((f[i] - mn) * sc) | 0]++;
-  for (let b = 1; b < B; b++) cdf[b] = cdf[b - 1] + cnt[b - 1];
+  const idx = new Uint32Array(MN); for (let i = 0; i < MN; i++) idx[i] = i;
+  idx.sort((a, b) => f[a] - f[b]);
   const out = new Float32Array(MN);
-  for (let i = 0; i < MN; i++){
-    const u = (f[i] - mn) * sc, b = u | 0;
-    out[i] = (cdf[b] + (u - b) * cnt[b]) / MN;
-  }
+  for (let i = 0; i < MN; i++) out[idx[i]] = i / (MN - 1);
   noiseF = out;
 }
 
@@ -492,14 +460,16 @@ function prepareNoise(){
 const dust = [];
 function spawnAt(i, outward){
   const gx = i % MW, gy = (i / MW) | 0, sx = W / MW, sy = H / MH, p = i * 4;
+  if (crowFlag && Math.random() < 0.02) addCrow((gx + 0.5) * sx, (gy + 0.5) * sy, !outward);
+  const dk = crowFlag ? 0.3 : 1;
   const life = 0.6 + Math.random() * 0.8;
   dust.push({
     tx: (gx + Math.random()) * sx, ty: (gy + Math.random()) * sy,
     vx: (50 + Math.random() * 190) * SC, vy: -(20 + Math.random() * 130) * SC,
-    life, max: life, r: smallPix[p], g: smallPix[p + 1], b: smallPix[p + 2],
+    life, max: life, r: smallPix[p] * dk, g: smallPix[p + 1] * dk, b: smallPix[p + 2] * dk,
     s: (1.5 + Math.random() * 2.5) * SC, out: outward, sd: Math.random() * 6.28
   });
-  if (outward && Math.random() < 0.07){
+  if (outward && !crowFlag && Math.random() < 0.07){
     const x = (gx + 0.5) * sx, y = (gy + 0.5) * sy;
     addSpark(x, y, (40 + Math.random() * 120) * SC, -(30 + Math.random() * 90) * SC, 0.5 + Math.random() * 0.5, (1.5 + Math.random() * 2) * SC, Math.random() < 0.5 ? 320 : 30);
   }
@@ -523,19 +493,19 @@ function drawDust(dt){
 }
 
 /* ================= Vanish / appear ================= */
-function toggle(){
-  if (!running || capturing) return;
+function toggle(crow){
+  if (!running) return;
   if (!bgReady){ setStatus("Rekam ruangan kosong dulu (tombol atau tekan B).", true); return; }
-  if (state === "visible"){ if (hands[0]) shockwave(hands[0].center.x, hands[0].center.y, 40 * SC, 30); releaseDrawing(); state = "dissolving"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
+  if (state === "visible"){ crowFlag = crow === true; if (hands[0] && !crowFlag) shockwave(hands[0].center.x, hands[0].center.y, 40 * SC, 30); releaseDrawing(); state = "dissolving"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
   else if (state === "hidden"){ clearHandState(); state = "reappearing"; animStart = performance.now(); lastMaskVT = -1; maskFresh = true; }
 }
 btnToggle.onclick = toggle;
 /* Darurat pas live: langsung keliatan lagi + semua efek mati. */
 function panicReset(){
   setMode(0); clearHandState();
-  if (hacker){ hacker = false; hackerOffT = -1e9; } hackerAmt = 0; card = null; cardTrail = [];
+  crows.length = 0; crowFlag = false; prayLastT = -1e9;
   state = "visible"; dust.length = 0; sparks.length = 0; waves.length = 0; bursts.length = 0;
-  modeFlash = null; ringGhost = null; flashes.length = 0; shakeAmt = 0;
+  modeFlash = null; ringGhost = null;
   setStatus("Reset darurat: lu keliatan, semua efek mati.");
 }
 
@@ -550,7 +520,7 @@ $("#btnLink").onclick = async () => {
 };
 
 function transitionFrame(now){
-  const D = +durEl.value, k = Math.min(1, (now - animStart) / 1000 / D);
+  const D = +durEl.value * (crowFlag ? 1.35 : 1), k = Math.min(1, (now - animStart) / 1000 / D);
   const ease = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
   const p = state === "dissolving" ? ease : 1 - ease;
   readMask();
@@ -569,7 +539,7 @@ function transitionFrame(now){
       if (c > 0.5 && t > -0.5 && t < 0.8 && budget > 0 && Math.random() < 0.2){ budget--; spawnAt(i, outward); }
     }
     md[i * 4 + 3] = a * 255;
-    ed[i * 4 + 3] = e > 0 ? e * 230 * edgeFade : 0;
+    ed[i * 4 + 3] = e > 0 && !crowFlag ? e * 230 * edgeFade : 0;
   }
   maskX.putImageData(maskImg, 0, 0);
   edgeX.putImageData(edgeImg, 0, 0);
@@ -580,6 +550,10 @@ function transitionFrame(now){
   personX.globalCompositeOperation = "destination-in";
   personX.imageSmoothingEnabled = true;
   personX.drawImage(maskC, 0, 0, W, H);
+  if (crowFlag){
+    const dkA = outward ? Math.min(0.85, k * 2.5) : Math.max(0, 0.85 * (1 - k * 1.6));
+    personX.globalCompositeOperation = "source-atop"; personX.fillStyle = `rgba(5,5,10,${dkA})`; personX.fillRect(0, 0, W, H);
+  }
   personX.globalCompositeOperation = "source-over";
 
   const el = (now - animStart) / 1000;
@@ -697,7 +671,6 @@ function finishCalib(){
 /* ================= Hand tracking (shared) ================= */
 let lastVT = -1, hands = [];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 // Joint angle in 3D (degrees). World landmarks keep this stable even when a finger points at the camera.
 const ang = (a, b, c) => {
   const ux = a.x - b.x, uy = a.y - b.y, uz = (a.z || 0) - (b.z || 0);
@@ -705,23 +678,13 @@ const ang = (a, b, c) => {
   const n = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1;
   return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / n))) * 57.2958;
 };
-const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
-// Skor kelurusan jari 0..1: sendi tengah (paling penting) + sendi ujung + seberapa jauh ujung dari pergelangan.
-// Jari setengah ditekuk dapet skor tengah, jadi nggak kedip-kedip lurus/bengkok kayak pakai ambang kaku.
-const extScore = (w, mcp, pip, dip, tip) =>
-  clamp01((ang(w[mcp], w[pip], w[dip]) - 110) / 55) * 0.55 +
-  clamp01((ang(w[pip], w[dip], w[tip]) - 100) / 55) * 0.15 +
-  clamp01((d3(w[0], w[tip]) / (d3(w[0], w[pip]) || 1) - 0.95) / 0.3) * 0.3;
-const thumbScore = w =>
-  clamp01((ang(w[1], w[2], w[3]) - 125) / 40) * 0.35 +
-  clamp01((ang(w[2], w[3], w[4]) - 120) / 40) * 0.25 +
-  clamp01((d3(w[4], w[5]) / (d3(w[0], w[5]) || 1) - 0.45) / 0.3) * 0.4;
-const F_ON = 0.62, F_OFF = 0.42;      // nyala kalau > 0.62, baru mati kalau < 0.42 (zona tengah = tetap)
-const fingerHist = {}, lmF = {};
+const ext = (w, mcp, pip, dip, tip) => ang(w[mcp], w[pip], w[dip]) > 150 && ang(w[pip], w[dip], w[tip]) > 135;
+const fingerHist = {};
 const pairMem = {};
 // "sword" = telunjuk + tengah dirapetin, "vee" = renggang (✌️). Ada zona tengah biar nggak kedip-kedip.
 function pairState(side, idx, mid, ring, pink, w){
   if (!(idx && mid && !ring && !pink)){ pairMem[side] = "none"; return "none"; }
+  const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
   const rr = d3(w[8], w[12]) / (d3(w[5], w[8]) || 1);
   const prev = pairMem[side] || "none";
   let st = "none";
@@ -740,20 +703,15 @@ function readHands(){
   const seen = new Set();
   hands = (res.landmarks || []).map((lm, i) => {
     const wl = res.worldLandmarks?.[i] || lm;
-    let side = res.handedness?.[i]?.[0]?.categoryName || ("h" + i);
-    if (seen.has(side)) side += i;                 // dua tangan kebaca sama-sama "Left"? jangan sampai state-nya nyatu
+    const side = res.handedness?.[i]?.[0]?.categoryName || ("h" + i);
     seen.add(side);
     const top = (res.gestures?.[i] || [])[0];
     const name = top?.categoryName || "", score = top?.score || 0;
-    const sc = [extScore(wl, 5, 6, 7, 8), extScore(wl, 9, 10, 11, 12), extScore(wl, 13, 14, 15, 16), extScore(wl, 17, 18, 19, 20), thumbScore(wl)];
-    // hysteresis + harus konsisten 2 frame baru ganti status → stabil tapi cuma telat 1 frame
-    const st = (fingerHist[side] ??= { on: [false, false, false, false, false], pend: [0, 0, 0, 0, 0] });
-    sc.forEach((v, k) => {
-      const want = st.on[k] ? v > F_OFF : v > F_ON;
-      if (want !== st.on[k]){ if (++st.pend[k] >= 2){ st.on[k] = want; st.pend[k] = 0; } } else st.pend[k] = 0;
-    });
-    const f = st.on;
-    const [idx, mid, ring, pink, thumb] = f;
+    const raw = [ext(wl, 5, 6, 7, 8), ext(wl, 9, 10, 11, 12), ext(wl, 13, 14, 15, 16), ext(wl, 17, 18, 19, 20)];
+    const hist = (fingerHist[side] ??= []);
+    hist.push(raw); if (hist.length > 5) hist.shift();
+    const f = [0, 1, 2, 3].map(k => hist.reduce((n, s) => n + (s[k] ? 1 : 0), 0) * 2 > hist.length);
+    const [idx, mid, ring, pink] = f;
     let count = 0;
     if (idx && !mid && !ring && !pink) count = 1;
     else if (idx && mid && !ring && !pink) count = 2;
@@ -761,31 +719,18 @@ function readHands(){
     else if (idx && mid && ring && pink) count = 4;
     else if (idx && !mid && !ring && pink) count = 5;      // 🤟
     const palmC = { x: (lm[0].x + lm[5].x + lm[17].x) / 3 * W, y: (lm[0].y + lm[5].y + lm[17].y) / 3 * H };
-    // titik jari yang udah di-1€ filter (tracking ~30fps → jitter hilang, tetep responsif pas gerak cepat)
-    const tt = performance.now() / 1000, fs = (lmF[side] ??= {});
-    const fp = k => {
-      const f = (fs[k] ??= [new OneEuro(1.5, 0.02), new OneEuro(1.5, 0.02)]);
-      return { x: f[0].f(lm[k].x * W, tt), y: f[1].f(lm[k].y * H, tt) };
-    };
     return {
-      lm, wl, name, score, idx, mid, ring, pink, thumb, count, side, pair: pairState(side, idx, mid, ring, pink, wl),
-      spreadR: idx && mid ? d3(wl[8], wl[12]) / (d3(wl[5], wl[8]) || 1) : 0,   // seberapa renggang telunjuk–tengah
-      open: (idx && mid && ring && pink) || (name === "Open_Palm" && score > 0.7),
-      fist: (!idx && !mid && !ring && !pink) || (name === "Closed_Fist" && score > 0.7 && !idx && !mid),
-      thumbDown: name === "Thumb_Down" && score > 0.7 && !idx && !mid && !ring,   // model + jari kita harus setuju
-      shaka: thumb && pink && !idx && !mid && !ring,          // 🤙
-      midNow: sc[1] > F_ON,                                   // jari tengah frame ini (tanpa nunggu konfirmasi)
-      sc,                                                     // skor tiap jari (buat diagnostik)
-      size: Math.hypot((lm[0].x - lm[9].x) * W, (lm[0].y - lm[9].y) * H),   // piksel asli (x dan y beda skala)
-      center: fp(9),
+      lm, name, score, idx, mid, ring, pink, count, side, pair: pairState(side, idx, mid, ring, pink, wl),
+      open: (idx && mid && ring && pink) || (name === "Open_Palm" && score > 0.6),
+      fist: (!idx && !mid && !ring && !pink) || (name === "Closed_Fist" && score > 0.6),
+      thumbDown: name === "Thumb_Down" && score > 0.6,
+      size: dist(lm[0], lm[9]) * W,
+      center: { x: lm[9].x * W, y: lm[9].y * H },
       palm: palmC,
-      tip: { x: lm[8].x * W, y: lm[8].y * H },
-      p4: fp(4), p8: fp(8), p12: fp(12)
+      tip: { x: lm[8].x * W, y: lm[8].y * H }
     };
   });
   for (const k in fingerHist) if (!seen.has(k)){ delete fingerHist[k]; delete pairMem[k]; }
-  for (const k in lmF) if (!seen.has(k)) delete lmF[k];
-  trackFrames++;
   return true;
 }
 
@@ -807,21 +752,11 @@ class OneEuro {
 
 /* Glide a displayed value toward its tracked target every render frame (tracking ~30fps, screen 60fps). */
 const approach = (cur, target, dt, k = 22) => cur + (target - cur) * (1 - Math.exp(-dt * k));
-/* Titik yang dibaca tiap frame render: meluncur halus ke target (key = identitas titiknya). Lama nggak dipanggil = mulai ulang dari target. */
-const glides = new Map();
-function glide(key, p, dt, k = 24){
-  const now = performance.now(); let g = glides.get(key);
-  if (!g || now - g.t > 400) g = { x: p.x, y: p.y, t: now };
-  else { g.x = approach(g.x, p.x, dt, k); g.y = approach(g.y, p.y, dt, k); g.t = now; }
-  glides.set(key, g);
-  return g;
-}
 
 /* ---------- shared sparkle particles ---------- */
 const sparks = [];
-// kind: 0 = bintang kelap-kelip, 1 = streak (garis cepat), 2 = bara glow
-function addSpark(x, y, vx, vy, life, size, hue, kind = 0){
-  sparks.push({ x, y, vx, vy, life, max: life, s: size, hue, kind, tw: Math.random() * 6.28 });
+function addSpark(x, y, vx, vy, life, size, hue){
+  sparks.push({ x, y, vx, vy, life, max: life, s: size, hue });
   const cap = Math.round(1800 * quality);
   if (sparks.length > cap) sparks.splice(0, sparks.length - cap);
 }
@@ -833,7 +768,7 @@ function star(x, y, s, hue, alpha){
   ctx.lineTo(x - s * 2, y); ctx.lineTo(x - s * 0.4, y - s * 0.4); ctx.closePath(); ctx.fill();
 }
 function drawSparks(dt){
-  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
   for (let i = sparks.length - 1; i >= 0; i--){
     const s = sparks[i];
     s.life -= dt;
@@ -849,63 +784,10 @@ function drawSparks(dt){
     }
     s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= drag; s.vy = s.vy * drag - 25 * SC * dt;
     const k = s.life / s.max;
-    if (s.kind === 1){
-      const sp = Math.hypot(s.vx, s.vy) || 1, len = Math.min(70 * SC, sp * 0.05) + s.s;
-      ctx.strokeStyle = `hsla(${s.hue},100%,${68 + 27 * k}%,${Math.min(1, k * 1.6)})`;
-      ctx.lineWidth = s.s * 0.6 * (0.35 + k * 0.65);
-      ctx.beginPath(); ctx.moveTo(s.x - s.vx / sp * len, s.y - s.vy / sp * len); ctx.lineTo(s.x, s.y); ctx.stroke();
-    } else if (s.kind === 2){
-      const r = s.s * (0.5 + k * 0.7);
-      ctx.fillStyle = `hsla(${s.hue},100%,60%,${0.3 * k})`; ctx.beginPath(); ctx.arc(s.x, s.y, r * 2.4, 0, 6.283); ctx.fill();
-      ctx.fillStyle = `hsla(${s.hue},100%,88%,${0.9 * k})`; ctx.beginPath(); ctx.arc(s.x, s.y, r * 0.6, 0, 6.283); ctx.fill();
-    } else {
-      const tw = 0.7 + 0.3 * Math.sin(s.tw + (s.max - s.life) * 20);
-      star(s.x, s.y, s.s * k * tw, s.hue, Math.min(1, k * 1.4) * (0.6 + 0.4 * tw));
-    }
+    star(s.x, s.y, s.s * k, s.hue, Math.min(1, k * 1.4));
   }
   ctx.restore();
 }
-/* Ledakan campur: streak + bintang + bara, biar nggak monoton. */
-function burst(x, y, n, speed, hues, life = 1, size = 1){
-  n = Math.round(n * (0.6 + 0.4 * quality));
-  for (let i = 0; i < n; i++){
-    const a = Math.random() * Math.PI * 2, sp = speed * (0.25 + Math.random() * 0.95) * SC, r = Math.random();
-    const kind = r < 0.5 ? 1 : r < 0.8 ? 0 : 2;
-    addSpark(x, y, Math.cos(a) * sp, Math.sin(a) * sp, life * (0.5 + Math.random() * 0.8),
-      (kind === 2 ? 2.6 : 3) * size * (0.6 + Math.random() * 0.9) * SC, hues[(Math.random() * hues.length) | 0], kind);
-  }
-}
-/* Benturan: layar efek goyang + kilatan cahaya dari titik ledakan. */
-let shakeAmt = 0;
-const flashes = [];
-function impact(x, y, hue, power = 1){
-  shakeAmt = Math.max(shakeAmt, 16 * power * SC);
-  flashes.push({ x, y, hue, p: Math.min(1.2, power), t: 0 });
-}
-function fxBegin(dt){
-  shakeAmt = shakeAmt * Math.exp(-dt * 7); if (shakeAmt < 0.3) shakeAmt = 0;
-  ctx.save();
-  if (shakeAmt) ctx.translate((Math.random() - 0.5) * 2 * shakeAmt, (Math.random() - 0.5) * 2 * shakeAmt);
-}
-function fxEnd(dt){
-  ctx.restore();
-  for (let i = flashes.length - 1; i >= 0; i--){
-    const f = flashes[i]; f.t += dt;
-    const k = f.t / 0.4;
-    if (k >= 1){ flashes.splice(i, 1); continue; }
-    const R = Math.max(W, H) * (0.35 + k * 0.9);
-    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
-    g.addColorStop(0, `hsla(${f.hue},100%,88%,${0.6 * f.p * (1 - k) * (1 - k)})`);
-    g.addColorStop(0.4, `hsla(${f.hue},100%,65%,${0.25 * f.p * (1 - k)})`);
-    g.addColorStop(1, `hsla(${f.hue},100%,50%,0)`);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
-  }
-}
-const hslRgb = (h, l = 0.6) => {          // hue → "r,g,b" (saturasi penuh) buat glowDot
-  h = ((h % 360) + 360) % 360;
-  const a = Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
-  return `${f(0)},${f(8)},${f(4)}`;
-};
 function glowDot(p, r, rgb, a){
   if (r <= 0) return;
   const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
@@ -943,54 +825,29 @@ function drawWaves(dt){
 /* ================= Mode activation by finger count, 👎 to turn off ================= */
 const MODE_COUNT = 5, HOLD = 0.8;
 const MODE_HUE = { 0: 45, 1: 310, 2: 190, 3: 275, 4: 160, 5: 200 };
-const MODE_NAME = { 0: "Efek mati", 1: "Gambar di udara", 2: "Petir & Segel", 3: "Bola Plasma", 4: "Portal Filter", 5: "Lubang Hitam" };
-let actCand = 0, actT0 = 0, actProg = 0, actHand = null, actLatch = false;
-const GRACE = 200;                                   // tracking kedip < 0.2 dtk nggak ngereset tahan gesture
-const usable = x => x.size > 50 * SC;                // tangan kejauhan / kekecilan = abaikan buat gesture tahan
-let actSeen = 0, actStart = null, shakaSeen = 0;
+let actCand = 0, actT0 = 0, actProg = 0, actHand = null;
 function activation(now, fresh){
+  if (prayerHold){ actCand = 0; actProg = 0; return; }
   if (!fresh) return;
-  // 🤙 tahan = muka hacker nyala/mati (harus dilepas dulu sebelum bisa toggle lagi)
-  const sh = hands.find(x => x.shaka && usable(x));
-  if (sh){
-    shakaHand = sh; shakaSeen = now;
-    if (!shakaLatch){
-      if (!shakaT0) shakaT0 = now;
-      if (now - shakaT0 >= HOLD * 1000){ shakaAction(sh); shakaLatch = true; shakaT0 = 0; }
-    }
-  } else if (now - shakaSeen > GRACE){ shakaT0 = 0; shakaLatch = false; shakaHand = null; }
-  if (cardBusy()) actLatch = true;                          // lagi megang kartu: jari jangan ganti mode
-  if (actLatch){                                            // ...dan habis dilempar, tunggu bentuk jari dilepas dulu
-    if (!cardBusy() && !hands.some(x => x.count >= 1 || x.thumbDown)) actLatch = false;
-    actCand = 0; actProg = 0; return;
-  }
   let want = 0, h = null;
   if (mode === 0){
-    h = hands.find(x => x.count >= 1 && x.count <= MODE_COUNT && usable(x));
+    h = hands.find(x => x.count >= 1 && x.count <= MODE_COUNT);
     if (h) want = h.count;
   } else {
-    h = hands.find(x => x.thumbDown && usable(x));
+    h = hands.find(x => x.thumbDown);
     if (h) want = -1;
   }
   if (want && want === actCand){
-    actHand = h; actSeen = now;
-    // tangan lagi gerak (bukan sengaja nahan gesture) → progres mulai ulang
-    if (actStart && dist(h.center, actStart) > h.size * 0.8){ actT0 = now; actStart = { ...h.center }; }
-    actProg = (now - actT0) / 1000 / HOLD;
-    if (actProg >= 1){ setMode(want === -1 ? 0 : want, true); actCand = 0; actProg = 0; actStart = null; }
-  } else if (actCand && now - actSeen < GRACE){
-    // kedip sebentar (tangan ilang / jari salah kebaca 1-2 frame): progres jangan direset
-  } else { actCand = want; actT0 = now; actSeen = now; actProg = 0; actHand = h; actStart = h ? { ...h.center } : null; }
+    actHand = h; actProg = (now - actT0) / 1000 / HOLD;
+    if (actProg >= 1){ setMode(want === -1 ? 0 : want, true); actCand = 0; actProg = 0; }
+  } else { actCand = want; actT0 = now; actProg = 0; actHand = h; }
 }
 let ringGhost = null;
-function drawActivation(now, dt){
-  // progress dihitung tiap frame render (bukan tiap frame tracking) biar ring muter mulus
-  const ap = actCand ? Math.min(1, (now - actT0) / 1000 / HOLD) : 0;
-  const cpos = actCand && actHand ? glide("act", actHand.center, dt, 18) : null;
-  if (actCand && ap > 0.1 && cpos){
-    ringGhost = { c: { x: cpos.x, y: cpos.y }, prog: ap, hue: actCand === -1 ? 40 : MODE_HUE[actCand], a: 1 };
+function drawActivation(now){
+  if (actCand && actProg > 0.1 && actHand){
+    ringGhost = { c: { ...actHand.center }, prog: actProg, hue: actCand === -1 ? 40 : MODE_HUE[actCand], a: 1 };
   } else if (ringGhost){
-    ringGhost.a -= dt * 5;
+    ringGhost.a -= 0.08;
     if (ringGhost.a > 0){
       const g = ringGhost, r = 70 * SC;
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
@@ -999,50 +856,25 @@ function drawActivation(now, dt){
       ctx.restore();
     } else ringGhost = null;
   }
-  if (actCand && ap > 0.1 && cpos){
-    const c = cpos, hue = actCand === -1 ? 40 : MODE_HUE[actCand];
-    const pe = 1 - Math.pow(1 - ap, 2), r = 70 * SC * (0.85 + 0.15 * pe);
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
-    glowDot(c, r * 1.25, hslRgb(hue, 0.55), 0.18 * ap);
-    // cincin luar putus-putus muter + 12 tick yang nyala ngikutin progres
-    ctx.lineWidth = 2 * SC; ctx.strokeStyle = `hsla(${hue},100%,70%,0.5)`;
-    ctx.setLineDash([10 * SC, 9 * SC]); ctx.lineDashOffset = -now / 18;
-    ctx.beginPath(); ctx.arc(c.x, c.y, r * 1.22, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    for (let i = 0; i < 12; i++){
-      const a = -Math.PI / 2 + i * Math.PI / 6, on = i / 12 < ap;
-      ctx.strokeStyle = `hsla(${hue},100%,${on ? 80 : 55}%,${on ? 0.95 : 0.3})`; ctx.lineWidth = (on ? 3 : 2) * SC;
-      ctx.beginPath(); ctx.moveTo(c.x + Math.cos(a) * r * 1.06, c.y + Math.sin(a) * r * 1.06); ctx.lineTo(c.x + Math.cos(a) * r * 1.14, c.y + Math.sin(a) * r * 1.14); ctx.stroke();
-    }
-    ctx.lineWidth = 6 * SC;
-    ctx.strokeStyle = `hsla(${hue},100%,65%,0.22)`; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = `hsla(${hue},100%,68%,0.95)`; ctx.beginPath();
-    ctx.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ap); ctx.stroke();
-    const ha = -Math.PI / 2 + Math.PI * 2 * ap;                                   // kepala progres nyala
-    glowDot({ x: c.x + Math.cos(ha) * r, y: c.y + Math.sin(ha) * r }, 16 * SC, "255,255,255", 0.9);
+  if (actCand && actProg > 0.1 && actHand){
+    const c = actHand.center, hue = actCand === -1 ? 40 : MODE_HUE[actCand];
+    const pe = 1 - Math.pow(1 - Math.min(1, actProg), 2), r = 70 * SC * (0.85 + 0.15 * pe);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
+    ctx.strokeStyle = `hsla(${hue},100%,65%,0.25)`; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `hsla(${hue},100%,65%,0.95)`; ctx.beginPath();
+    ctx.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, actProg)); ctx.stroke();
     ctx.restore();
-    label(actCand === -1 ? "Matiin mode" : `Mode ${actCand} · ${MODE_NAME[actCand]}`, c.x, c.y - r * 1.22 - 26 * SC, `hsl(${hue},100%,74%)`, Math.min(1, ap * 1.5));
-  }
-  if (shakaT0 && shakaHand){
-    const sp = Math.min(1, (now - shakaT0) / 1000 / HOLD);
-    if (sp > 0.1){
-      const c = glide("shaka", shakaHand.center, dt, 18), r = 70 * SC;
-      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
-      ctx.strokeStyle = "rgba(0,255,140,0.25)"; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = "rgba(0,255,140,0.95)"; ctx.beginPath(); ctx.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sp); ctx.stroke();
-      ctx.restore();
-      label(cardBusy() ? "Simpen kartu" : hacker ? "Hacker OFF" : "Kartu hacker", c.x, c.y - r - 24 * SC, "rgb(120,255,180)", Math.min(1, sp * 1.5));
-    }
+    label(actCand === -1 ? "Matiin mode" : `Mode ${actCand}`, c.x, c.y - r - 24 * SC, `hsl(${hue},100%,72%)`, actProg * 1.5);
   }
   if (modeFlash){
     const k = (now - modeFlash.t) / 1200;
     if (k >= 1) modeFlash = null;
     else {
-      const ek = 1 - Math.pow(1 - k, 3);
       ctx.save(); ctx.globalCompositeOperation = "lighter";
-      ctx.lineWidth = (10 * (1 - ek) + 1) * SC; ctx.strokeStyle = `hsla(${modeFlash.hue},100%,65%,${(1 - k) * (1 - k)})`;
-      ctx.beginPath(); ctx.arc(modeFlash.x, modeFlash.y, (70 + ek * 160) * SC, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = (10 * (1 - k) + 1) * SC; ctx.strokeStyle = `hsla(${modeFlash.hue},100%,65%,${1 - k})`;
+      ctx.beginPath(); ctx.arc(modeFlash.x, modeFlash.y, (70 + k * 160) * SC, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
-      label(modeFlash.text, modeFlash.x, modeFlash.y - (100 + ek * 30) * SC, `hsl(${modeFlash.hue},100%,75%)`, Math.min(1, (1 - k) * 2));
+      label(modeFlash.text, modeFlash.x, modeFlash.y - (100 + k * 30) * SC, `hsl(${modeFlash.hue},100%,75%)`, 1 - k);
     }
   }
 }
@@ -1050,7 +882,7 @@ function drawActivation(now, dt){
 /* ================= Mode 1: draw with one finger, fist to burst ================= */
 const HUES = [310, 190, 270, 45, 150];
 let hueIdx = 0, strokes = [], curStroke = null, lastPointT = 0, tip = null, tipD = null, tipVis = 0;
-let drawing = false, fistFrames = 0, blockDrawUntil = 0, hoverT = 0, hoverP = null;
+let drawing = false, fistFrames = 0, blockDrawUntil = 0;
 const fx1 = new OneEuro(1.2, 0.015), fy1 = new OneEuro(1.2, 0.015);
 const bursts = [];
 
@@ -1064,21 +896,14 @@ function strokePath(pts){
   const l = pts[pts.length - 1]; ctx.lineTo(l.x, l.y);
 }
 function drawStrokes(list, alpha = 1){
-  const now = performance.now();
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineJoin = "round";
   for (const st of list){
     if (st.pts.length < 2) continue;
     const flick = 0.9 + Math.random() * 0.1;
-    const hue = st.hue + Math.sin(now / 900 + st.hue) * 30;          // warna geser pelan, nggak diem
-    const pulse = 0.82 + 0.18 * Math.sin(now / 240 + st.hue);         // glow luar "napas"
-    for (const [w, l, a, pz] of [[30, 58, 0.1, 1], [15, 62, 0.28, 1], [6, 70, 0.75, 0], [2.4, 95, 1, 0]]){
-      ctx.lineWidth = w * SC * (pz ? pulse : 1); ctx.strokeStyle = hsl(hue, l, a * alpha * flick);
+    for (const [w, l, a] of [[26, 60, 0.12], [14, 62, 0.28], [6, 70, 0.75], [2.4, 95, 1]]){
+      ctx.lineWidth = w * SC; ctx.strokeStyle = hsl(st.hue, l, a * alpha * flick);
       strokePath(st.pts); ctx.stroke();
     }
-    // energi putih ngalir sepanjang garis
-    ctx.setLineDash([16 * SC, 52 * SC]); ctx.lineDashOffset = -now / 6 - st.hue * 3;
-    ctx.lineWidth = 3.5 * SC; ctx.strokeStyle = `rgba(255,255,255,${0.8 * alpha})`;
-    strokePath(st.pts); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.restore();
 }
@@ -1094,11 +919,9 @@ function releaseDrawing(){
   const step = Math.max(1, Math.floor(pts.length / 500));
   for (let i = 0; i < pts.length; i += step){
     const p = pts[i], a = Math.atan2(p.y - cy, p.x - cx) + (Math.random() - 0.5) * 0.6;
-    const sp = (220 + Math.random() * 620) * SC, kind = Math.random() < 0.55 ? 1 : Math.random() < 0.5 ? 0 : 2;
-    addSpark(p.x, p.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.7 + Math.random() * 0.8, (3 + Math.random() * 4.5) * SC, p.hue + (Math.random() - 0.5) * 40, kind);
+    const sp = (220 + Math.random() * 520) * SC;
+    addSpark(p.x, p.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.7 + Math.random() * 0.7, (3 + Math.random() * 5) * SC, p.hue);
   }
-  burst(cx, cy, 60, 500, [pts[0].hue, 50, 0], 0.8);
-  impact(cx, cy, pts[0].hue, Math.min(1, 0.4 + maxR / (400 * SC)));
   blockDrawUntil = performance.now() + 600;
 }
 function drawBursts(dt){
@@ -1115,16 +938,13 @@ function drawBursts(dt){
 }
 function mode1(now, dt, fresh){
   if (fresh){
-    const h = hands.find(x => x.idx) || hands[0];
+    const h = hands.find(x => x.idx && !x.mid) || hands[0];
     if (h){
       fistFrames = h.fist ? fistFrames + 1 : 0;
-      if (fistFrames >= 3 && strokes.some(s => s.pts.length > 2)){ releaseDrawing(); fistFrames = 0; }
-      // ☝️ = gambar, ✌️ = berhenti (kursor doang), ✊ = ledak
+      if (fistFrames >= 2 && strokes.some(s => s.pts.length > 2)){ releaseDrawing(); fistFrames = 0; }
       const canStart = h.idx && !h.mid && !h.ring && !h.pink;
-      const canKeep = h.idx && !h.mid;
-      const hover = h.idx && (h.mid || h.midNow);             // berhenti seketika, mulai lagi nunggu debounce
-      if (hover){ hoverT = now; hoverP = { x: (h.p8.x + h.p12.x) / 2, y: (h.p8.y + h.p12.y) / 2 }; curStroke = null; }
-      if (!hover && (drawing ? canKeep : canStart) && now > blockDrawUntil){
+      const canKeep = h.idx && !(h.mid && h.ring);
+      if ((drawing ? canKeep : canStart) && now > blockDrawUntil){
         const t = now / 1000;
         if (!curStroke || now - lastPointT > 220){
           fx1.reset(); fy1.reset();
@@ -1138,9 +958,9 @@ function mode1(now, dt, fresh){
           let total = 0; for (const st of strokes) total += st.pts.length;
           while (total > 3000 && strokes.length > 1){ total -= strokes[0].pts.length; strokes.shift(); }
         }
-        for (let k = 0; k < 3; k++){
-          const a = Math.random() * Math.PI * 2, sp = (20 + Math.random() * 110) * SC;
-          addSpark(tip.x, tip.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.5 + Math.random() * 0.5, (2 + Math.random() * 3) * SC, curStroke.hue + (Math.random() - 0.5) * 50, k);
+        for (let k = 0; k < 2; k++){
+          const a = Math.random() * Math.PI * 2, sp = (20 + Math.random() * 80) * SC;
+          addSpark(tip.x, tip.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.5 + Math.random() * 0.4, (2 + Math.random() * 3) * SC, curStroke.hue);
         }
       } else drawing = false;
     } else drawing = false;
@@ -1149,57 +969,27 @@ function mode1(now, dt, fresh){
   tipVis = now - lastPointT < 150 ? Math.min(1, tipVis + dt * 8) : Math.max(0, tipVis - dt * 5);
 
   if (tip) tipD = tipD ? { x: approach(tipD.x, tip.x, dt, 28), y: approach(tipD.y, tip.y, dt, 28) } : { ...tip };
-  // ✌️ = mode "angkat pena": kursor bolong yang ngikutin, garis nggak nambah
-  const hv = now - hoverT < 160 && hoverP;
-  if (hv){
-    const c = glide("hover", hoverP, dt, 26), hue = HUES[hueIdx % HUES.length];
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
-    ctx.strokeStyle = `hsla(${hue},100%,75%,0.9)`; ctx.lineWidth = 2.5 * SC;
-    ctx.setLineDash([8 * SC, 7 * SC]); ctx.lineDashOffset = -now / 25;
-    ctx.beginPath(); ctx.arc(c.x, c.y, 24 * SC, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    glowDot(c, 8 * SC, hslRgb(hue, 0.65), 0.9);
-    ctx.restore();
-  }
   const tail = drawing && curStroke && tipD;
   if (tail) curStroke.pts.push(tipD);
   drawStrokes(strokes);
   if (tail) curStroke.pts.pop();
-  for (let k = 0; k < 2 && strokes.length; k++){                    // kerlip kecil di sepanjang gambar
-    const st = strokes[(Math.random() * strokes.length) | 0], p = st.pts[(Math.random() * st.pts.length) | 0];
-    if (p) addSpark(p.x, p.y, (Math.random() - 0.5) * 30 * SC, -(10 + Math.random() * 40) * SC, 0.6 + Math.random() * 0.6, (1.5 + Math.random() * 2) * SC, st.hue, Math.random() < 0.5 ? 0 : 2);
-  }
   if (tipD && tipVis > 0){
-    const hue = curStroke ? curStroke.hue : HUES[(hueIdx + HUES.length - 1) % HUES.length];
-    const pz = 0.85 + 0.15 * Math.sin(now / 90);
     ctx.save(); ctx.globalCompositeOperation = "lighter";
-    glowDot(tipD, 46 * SC * pz, hslRgb(hue, 0.6), 0.55 * tipVis);
-    glowDot(tipD, 22 * SC, "255,255,255", tipVis);
-    ctx.lineWidth = 2 * SC; ctx.strokeStyle = `hsla(${hue},100%,75%,${0.8 * tipVis})`;   // cincin bidik muter
-    ctx.beginPath(); ctx.arc(tipD.x, tipD.y, 30 * SC, now / 200, now / 200 + 1.6); ctx.stroke();
-    ctx.beginPath(); ctx.arc(tipD.x, tipD.y, 30 * SC, now / 200 + Math.PI, now / 200 + Math.PI + 1.6); ctx.stroke();
+    glowDot(tipD, 34 * SC, "255,120,230", tipVis);
     ctx.restore();
   } else if (tipVis <= 0) tipD = null;
 }
 
 /* ---------- shared lightning helper ---------- */
 let victory = [], glow = 0, vtips = [], vtipsD = [];
-function bolt(a, b, spread, forks = 0){
+function bolt(a, b, spread){
   const segs = 9, dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
-  const pts = [a];
   ctx.beginPath(); ctx.moveTo(a.x, a.y);
   for (let i = 1; i < segs; i++){
     const t = i / segs, off = (Math.random() - 0.5) * Math.min(spread ?? 26 * SC, len * 0.35);
-    const q = { x: a.x + dx * t + nx * off, y: a.y + dy * t + ny * off };
-    pts.push(q); ctx.lineTo(q.x, q.y);
+    ctx.lineTo(a.x + dx * t + nx * off, a.y + dy * t + ny * off);
   }
   ctx.lineTo(b.x, b.y); ctx.stroke();
-  // cabang petir kecil
-  for (let f = 0; f < forks; f++){
-    const p = pts[1 + ((Math.random() * (pts.length - 1)) | 0)], ang = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.8, L = len * (0.18 + Math.random() * 0.25);
-    const lw = ctx.lineWidth; ctx.lineWidth = lw * 0.55;
-    bolt(p, { x: p.x + Math.cos(ang) * L, y: p.y + Math.sin(ang) * L }, (spread ?? 26 * SC) * 0.6, 0);
-    ctx.lineWidth = lw;
-  }
 }
 /* ================= Mode 3: 🔮 plasma orb (open palm charges, fist detonates) ================= */
 let orb = null;   // { x, y, charge, r, spin }
@@ -1215,16 +1005,15 @@ function mode3(now, dt, fresh){
       const target = { x: h.palm.x, y: h.palm.y - lift * 0.35 };
       if (!orb){ ox3.reset(); oy3.reset(); orb = { x: target.x, y: target.y, tx: target.x, ty: target.y, charge: 0, r: 0, spin: 0 }; }
       orb.tx = ox3.f(target.x, t); orb.ty = oy3.f(target.y, t);
-      orb.mr = h.size * 0.62;
+      orb.maxR = h.size * 0.62;
       orb.held = now;
       fist3 = 0;
     } else if (h && h.fist && orb){
       fist3++;
-      if (fist3 >= 3 && orb.charge > 0.35) detonate();
+      if (fist3 >= 2 && orb.charge > 0.35) detonate();
     }
   }
   if (!orb) return;
-  orb.maxR = orb.maxR == null ? (orb.mr || 60 * SC) : approach(orb.maxR, orb.mr || orb.maxR, dt, 10);
   orb.x = approach(orb.x, orb.tx, dt, 20); orb.y = approach(orb.y, orb.ty, dt, 20);
   if (now - (orb.held || 0) <= 260) orb.charge = Math.min(1, orb.charge + dt * 0.9);
   else orb.charge -= dt * 1.4;   // hand gone: orb fizzles out
@@ -1241,49 +1030,32 @@ function mode3(now, dt, fresh){
   for (let i = 0; i < pulls; i++){
     const a = Math.random() * Math.PI * 2, d = orb.r * (2.2 + Math.random() * 1.5);
     const sx = orb.x + Math.cos(a) * d, sy = orb.y + Math.sin(a) * d;
-    addSpark(sx, sy, (orb.x - sx) * 2.6, (orb.y - sy) * 2.6, 0.35, (1.5 + Math.random() * 2.5) * SC, Math.random() < 0.6 ? 195 + orb.charge * 110 : 45, Math.random() < 0.5 ? 1 : 0);
+    addSpark(sx, sy, (orb.x - sx) * 2.6, (orb.y - sy) * 2.6, 0.35, (1.5 + Math.random() * 2.5) * SC, Math.random() < 0.6 ? 290 : 45);
   }
 }
 function drawOrb(o, now){
   const r = o.r, a = Math.min(1, o.charge * 1.6);
-  // warna ikut tenaga: cyan → ungu → magenta, penuh = putih-emas
-  const hA = 195 + o.charge * 110, hB = hA + 40, full = o.charge >= 0.98;
   ctx.save(); ctx.globalCompositeOperation = "lighter";
-  glowDot(o, r * 2.8, hslRgb(hA, 0.5), 0.5 * a);                    // aura luar
-  glowDot(o, r * 1.5, hslRgb(hB, 0.6), 0.8 * a);                    // kulit panas
-  // tendril plasma dari inti ke pinggir
+  glowDot(o, r * 2.6, "170,60,255", 0.55 * a);                     // outer aura
+  glowDot(o, r * 1.5, "255,70,200", 0.8 * a);                      // hot shell
+  // plasma tendrils from the core to the rim
   ctx.lineCap = "round";
-  const n = 6 + Math.round(o.charge * 5);
+  const n = 6 + Math.round(o.charge * 4);
   for (let i = 0; i < n; i++){
     const ang0 = o.spin * (i % 2 ? 1 : -0.7) + i * (Math.PI * 2 / n) + Math.sin(now / 200 + i) * 0.4;
     const end = { x: o.x + Math.cos(ang0) * r, y: o.y + Math.sin(ang0) * r };
-    ctx.strokeStyle = `hsla(${i % 3 ? hB : 45},100%,75%,${0.8 * a})`;
+    ctx.strokeStyle = `hsla(${i % 3 ? 300 : 45},100%,75%,${0.8 * a})`;
     ctx.lineWidth = (1.2 + Math.random() * 1.8) * SC;
-    bolt(o, end, r * 0.35, o.charge > 0.6 ? 1 : 0);
+    bolt(o, end, r * 0.35);
   }
-  // cincin pinggir muter
+  // spinning rim arcs
   for (let i = 0; i < 3; i++){
     const st = o.spin * (1 + i * 0.35) + i * 2.1;
-    ctx.strokeStyle = `hsla(${[hA, hB, 45][i]},100%,70%,${0.65 * a})`;
+    ctx.strokeStyle = `hsla(${[285, 320, 45][i]},100%,70%,${0.65 * a})`;
     ctx.lineWidth = (3 - i * 0.6) * SC;
     ctx.beginPath(); ctx.arc(o.x, o.y, r * (0.92 + i * 0.07), st, st + 1.4 + i * 0.4); ctx.stroke();
   }
-  // 3 satelit ngorbit miring, ninggalin ekor
-  for (let i = 0; i < 3; i++){
-    const tilt = i * 1.05 + 0.3, base = o.spin * (0.55 + i * 0.12) + i * 2.09, rx = r * (1.45 + i * 0.12), ry = rx * 0.38;
-    for (let j = 7; j >= 0; j--){
-      const an = base - j * 0.11, ex = Math.cos(an) * rx, ey = Math.sin(an) * ry;
-      const px = o.x + ex * Math.cos(tilt) - ey * Math.sin(tilt), py = o.y + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-      ctx.fillStyle = `hsla(${[hA, hB, 45][i]},100%,${j ? 70 : 92}%,${a * (1 - j / 8) * 0.9})`;
-      ctx.beginPath(); ctx.arc(px, py, (j ? 3.2 - j * 0.3 : 4.5) * SC, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  if (full){                                                        // siap diledakin: ring berdenyut
-    const pz = (now / 600) % 1;
-    ctx.strokeStyle = `hsla(45,100%,80%,${0.8 * (1 - pz)})`; ctx.lineWidth = 3 * SC * (1 - pz) + SC;
-    ctx.beginPath(); ctx.arc(o.x, o.y, r * (1.2 + pz * 0.9), 0, Math.PI * 2); ctx.stroke();
-  }
-  glowDot(o, r * 0.55, full ? "255,245,220" : "255,230,255", a);    // inti putih panas
+  glowDot(o, r * 0.55, "255,230,255", a);                          // white-hot core
   ctx.restore();
 }
 function detonate(){
@@ -1291,9 +1063,11 @@ function detonate(){
   const { x, y, r } = orb, power = orb.charge;
   shockwave(x, y, r * 1.2, 300);
   setTimeout(() => shockwave(x, y, r * 0.8, 45), 90);
-  const hA = 195 + power * 110;
-  burst(x, y, 160 + power * 260, 950 * (0.6 + power * 0.6), [hA, hA + 40, 45, 200], 1.1, 1.2);
-  impact(x, y, hA, 0.4 + power * 0.8);
+  const n = Math.round(160 + power * 240);
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2, sp = (250 + Math.random() * 700) * SC * (0.6 + power * 0.6);
+    addSpark(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6 + Math.random() * 0.9, (2.5 + Math.random() * 5) * SC, Math.random() < 0.55 ? 300 : Math.random() < 0.5 ? 45 : 200);
+  }
   resetOrb();
 }
 
@@ -1303,9 +1077,7 @@ let filterIdx = 0, portalAmt = 0, portalSeen = 0, filterFlash = 0, lastPinch = 0
 let portalT = null, portalD = null;              // target corners (filtered) and displayed corners (smoothed per frame)
 const pinchState = {}, pinchT = {};
 const pf = Array.from({ length: 8 }, () => new OneEuro(1.6, 0.02));
-const fxMain = document.createElement("canvas"), fxMainX = fxMain.getContext("2d", { willReadFrequently: true });
-const fxOld = document.createElement("canvas"), fxOldX = fxOld.getContext("2d", { willReadFrequently: true });   // filter lama buat transisi
-let prevFilter = 0;
+const fxC = document.createElement("canvas"), fxX = fxC.getContext("2d", { willReadFrequently: true });
 const pxC = document.createElement("canvas"), pxX = pxC.getContext("2d", { willReadFrequently: true });
 let fxSrc = new Uint8ClampedArray(0), fxLum = new Float32Array(0);
 const thermalLUT = (() => {
@@ -1322,12 +1094,12 @@ const thermalLUT = (() => {
 
 function resetPortal(){ portalT = null; portalD = null; portalAmt = 0; for (const k in pinchState) delete pinchState[k]; for (const k in pinchT) delete pinchT[k]; pf.forEach(f => f.reset()); }
 let switchFlash = 0;
-function nextFilter(step = 1){ prevFilter = filterIdx; filterIdx = (filterIdx + step + FILTERS.length) % FILTERS.length; filterFlash = switchFlash = performance.now(); }
+function nextFilter(step = 1){ filterIdx = (filterIdx + step + FILTERS.length) % FILTERS.length; filterFlash = switchFlash = performance.now(); }
 
-function renderFilter(bx, by, bw, bh, fi = filterIdx, fxC = fxMain, fxX = fxMainX){
+function renderFilter(bx, by, bw, bh){
   const scale = Math.min(1, 480 / bw), fw = Math.max(8, Math.round(bw * scale)), fh = Math.max(8, Math.round(bh * scale));
   if (fxC.width !== fw || fxC.height !== fh){ fxC.width = fw; fxC.height = fh; }
-  const name = FILTERS[fi];
+  const name = FILTERS[filterIdx];
 
   if (name === "8-bit"){
     const pw = Math.max(4, Math.round(bw / 14)), ph = Math.max(3, Math.round(bh / 14));
@@ -1421,7 +1193,7 @@ function mode4(now, dt, fresh){
       const two = [...hands].sort((a, b) => a.center.x - b.center.x).slice(0, 2);
       for (const h of two){
         // pinch telunjuk + jempol, pakai hysteresis biar nggak kedip-kedip
-        const r = d3(h.wl[4], h.wl[8]) / (d3(h.wl[0], h.wl[9]) || 1);
+        const r = dist(h.lm[4], h.lm[8]) / (dist(h.lm[0], h.lm[9]) || 1);
         const was = !!pinchState[h.side];
         const pinch = was ? r < 0.42 : r < 0.24;
         if (pinch && !was){
@@ -1447,10 +1219,7 @@ function mode4(now, dt, fresh){
 
   const was = portalAmt;
   portalAmt = portalT && now - portalSeen < 280 ? Math.min(1, portalAmt + dt * 4) : Math.max(0, portalAmt - dt * 3.5);
-  if (was === 0 && portalAmt > 0){
-    filterFlash = now;
-    if (portalT){ const cx = portalT.reduce((a, p) => a + p.x, 0) / 4, cy = portalT.reduce((a, p) => a + p.y, 0) / 4; shockwave(cx, cy, 50 * SC, 170); burst(cx, cy, 50, 380, [170, 300, 200], 0.7); }
-  }
+  if (was === 0 && portalAmt > 0) filterFlash = now;
   if (portalAmt <= 0){
     if (now - portalSeen >= 280){ portalT = null; portalD = null; pf.forEach(f => f.reset()); }
     return;
@@ -1469,43 +1238,23 @@ function mode4(now, dt, fresh){
 
   const { fw, fh } = renderFilter(bx, by, bw, bh);
   const path = () => { ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); };
-  const sk = Math.max(0, (now - switchFlash) / 420), R = Math.hypot(bw, bh) * 0.6;   // now (rAF) bisa sedikit < performance.now()
   ctx.save(); path(); ctx.clip();
   ctx.globalAlpha = Math.min(1, portalAmt * 1.3);
-  if (sk < 1){
-    // ganti filter: filter baru nyebar melingkar dari tengah, filter lama di belakangnya
-    const o = renderFilter(bx, by, bw, bh, prevFilter, fxOld, fxOldX);
-    ctx.drawImage(fxOld, 0, 0, o.fw, o.fh, bx, by, bw, bh);
-    const e = 1 - Math.pow(1 - sk, 3);
-    ctx.save(); ctx.beginPath(); ctx.arc(c.x, c.y, R * e, 0, Math.PI * 2); ctx.clip();
-    ctx.drawImage(fxMain, 0, 0, fw, fh, bx, by, bw, bh); ctx.restore();
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "lighter";
-    ctx.lineWidth = 10 * SC * (1 - sk) + 2 * SC; ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - sk)})`;
-    ctx.beginPath(); ctx.arc(c.x, c.y, R * e, 0, Math.PI * 2); ctx.stroke();
-  } else ctx.drawImage(fxMain, 0, 0, fw, fh, bx, by, bw, bh);
+  ctx.drawImage(fxC, 0, 0, fw, fh, bx, by, bw, bh);
+  const sk = (now - switchFlash) / 260;
+  if (sk < 1){ ctx.globalAlpha = 1; ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - sk) * (1 - sk)})`; ctx.fillRect(bx, by, bw, bh); }
   ctx.restore();
 
   const hue = (now / 12) % 360;
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "round";
-  for (const [w, l, a] of [[18, 60, 0.12], [7, 65, 0.35], [2.5, 88, 1]]){
+  for (const [w, l, a] of [[16, 60, 0.12], [7, 65, 0.35], [2.5, 88, 1]]){
     ctx.lineWidth = w * SC; ctx.strokeStyle = `hsla(${hue},100%,${l}%,${a * portalAmt})`; path(); ctx.stroke();
   }
-  // energi ngalir muterin bingkai
-  ctx.setLineDash([26 * SC, 30 * SC]); ctx.lineDashOffset = -now / 7;
-  ctx.lineWidth = 4 * SC; ctx.strokeStyle = `hsla(${(hue + 180) % 360},100%,80%,${0.75 * portalAmt})`; path(); ctx.stroke();
-  ctx.setLineDash([]);
-  // siku pojok kayak viewfinder
-  q.forEach((p, i) => {
-    const pa = q[(i + 3) % 4], pb = q[(i + 1) % 4], L = 26 * SC * portalAmt;
-    const ua = Math.atan2(pa.y - p.y, pa.x - p.x), ub = Math.atan2(pb.y - p.y, pb.x - p.x);
-    ctx.lineWidth = 4 * SC; ctx.strokeStyle = `rgba(255,255,255,${0.9 * portalAmt})`;
-    ctx.beginPath(); ctx.moveTo(p.x + Math.cos(ua) * L, p.y + Math.sin(ua) * L); ctx.lineTo(p.x, p.y); ctx.lineTo(p.x + Math.cos(ub) * L, p.y + Math.sin(ub) * L); ctx.stroke();
-    glowDot(p, 20 * SC * portalAmt * (0.85 + 0.15 * Math.sin(now / 150 + i)), i % 2 ? "92,225,255" : "255,79,216", portalAmt);
-  });
+  q.forEach((p, i) => glowDot(p, 18 * SC * portalAmt, i % 2 ? "92,225,255" : "255,79,216", portalAmt));
   ctx.restore();
-  for (let n = 0; n < 2; n++) if (Math.random() < 0.5 * portalAmt){        // partikel ngalir searah bingkai
-    const i = (Math.random() * 4) | 0, a = q[i], b = q[(i + 1) % 4], t = Math.random(), L = dist(a, b) || 1, v = (80 + Math.random() * 120) * SC;
-    addSpark(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, (b.x - a.x) / L * v, (b.y - a.y) / L * v, 0.5, (2 + Math.random() * 2.5) * SC, hue + (Math.random() - 0.5) * 60, Math.random() < 0.6 ? 1 : 0);
+  if (Math.random() < 0.4 * portalAmt){
+    const i = (Math.random() * 4) | 0, a = q[i], b = q[(i + 1) % 4], t = Math.random();
+    addSpark(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, (Math.random() - 0.5) * 70 * SC, (Math.random() - 0.5) * 70 * SC, 0.45, (2 + Math.random() * 2.5) * SC, hue);
   }
   drawModeTag(now, { x: c.x, y: by - 26 * SC, hue });
 }
@@ -1556,14 +1305,13 @@ let sealTrace = [], seal = null;
 const swordF = {};
 function resetSeal(){ sealTrace = []; seal = null; for (const k in swordF) delete swordF[k]; }
 function isSword(h){ return h.pair === "sword"; }
-function swordTip(h){ return { x: (h.p8.x + h.p12.x) / 2, y: (h.p8.y + h.p12.y) / 2 }; }
+function swordTip(h){ return { x: (h.lm[8].x + h.lm[12].x) / 2 * W, y: (h.lm[8].y + h.lm[12].y) / 2 * H }; }
 
 function drawSeal(s, now){
   const R = s.r * s.scale, build = s.build, a = s.alpha;
   if (R < 3 || a <= 0) return;
   const x = s.x, y = s.y + Math.sin(now / 700) * 4 * SC;
-  const spd = s.state === "collapse" ? 5 : 1;                     // pas mau meledak muternya ngebut
-  const rotA = now / 2200 * spd, rotB = -now / 1500 * spd;
+  const rotA = now / 2200, rotB = -now / 1500;
   const ring = (rr, i) => Math.max(0, Math.min(1, (build - i * 0.15) / 0.5));
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
   glowDot({ x, y }, R * 1.25, "255,79,216", 0.18 * a);
@@ -1576,24 +1324,6 @@ function drawSeal(s, now){
     ctx.lineWidth = (i ? 2 : 3.5) * SC;
     ctx.beginPath(); ctx.arc(x, y, R * k, start, start + Math.PI * 2 * p); ctx.stroke();
   });
-  // hexagram (2 segitiga) muter berlawanan
-  if (build > 0.3){
-    const hp = Math.min(1, (build - 0.3) / 0.5);
-    for (let t = 0; t < 2; t++){
-      const base = (t ? rotB : rotA) * 1.3 + t * Math.PI / 3;
-      ctx.strokeStyle = `hsla(${t ? 190 : 315},100%,72%,${0.7 * a * hp})`; ctx.lineWidth = 2 * SC;
-      ctx.beginPath();
-      for (let v = 0; v <= 3; v++){ const an = base + v * Math.PI * 2 / 3, px = x + Math.cos(an) * R * 0.84, py = y + Math.sin(an) * R * 0.84; v ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
-      ctx.stroke();
-    }
-  }
-  // tick mark kayak jam, muter
-  if (build > 0.7){
-    ctx.strokeStyle = `hsla(315,100%,80%,${0.6 * a})`; ctx.lineWidth = 1.6 * SC;
-    ctx.beginPath();
-    for (let i = 0; i < 48; i++){ const an = -rotA * 1.5 + i * Math.PI / 24, r1 = R * (i % 4 ? 1.03 : 1.0), r2 = R * 1.08; ctx.moveTo(x + Math.cos(an) * r1, y + Math.sin(an) * r1); ctx.lineTo(x + Math.cos(an) * r2, y + Math.sin(an) * r2); }
-    ctx.stroke();
-  }
   // segmented outer band
   if (build > 0.5){
     ctx.setLineDash([R * 0.05, R * 0.035]); ctx.lineDashOffset = -now / 30;
@@ -1637,13 +1367,15 @@ function blowSeal(){
   shockwave(x, y, R * 0.5, 315);
   setTimeout(() => shockwave(x, y, R * 0.35, 190), 110);
   setTimeout(() => shockwave(x, y, R * 0.25, 270), 220);
-  burst(x, y, 340, 1000, [315, 190, 270, 60], 1.1, 1.2);
-  impact(x, y, 300, 1.1);
+  for (let i = 0; i < 320; i++){
+    const a = Math.random() * Math.PI * 2, sp = (250 + Math.random() * 800) * SC;
+    addSpark(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6 + Math.random() * 1, (2.5 + Math.random() * 5) * SC, Math.random() < 0.5 ? 315 : 190);
+  }
   seal = null; sealTrace = [];
 }
 function lightning2(now, dt, fresh){
   if (fresh){
-    victory = hands.filter(h => h.pair === "vee").map(h => [h.p8, h.p12].map(p => ({ x: p.x, y: p.y })));
+    victory = hands.filter(h => h.pair === "vee").map(h => [h.lm[8], h.lm[12]].map(p => ({ x: p.x * W, y: p.y * H })));
     if (!victory.length && hands.some(isSword)){ glow = 0; vtipsD = []; }
   }
   if (victory.length){
@@ -1661,33 +1393,14 @@ function lightning2(now, dt, fresh){
   } else glow = Math.max(0, glow - dt * 3);
   if (glow <= 0) return;
   ctx.save(); ctx.globalCompositeOperation = "lighter";
-  const pairs = vtipsD.length ? vtipsD : vtips, fl = glow * (0.8 + Math.random() * 0.2);
-  for (const [a, b] of pairs){
-    glowDot(a, 55 * SC * fl, "255,79,216", fl);
-    glowDot(b, 55 * SC * fl, "92,225,255", fl);
+  for (const [a, b] of (vtipsD.length ? vtipsD : vtips)){
+    glowDot(a, 55 * SC * glow, "255,79,216", glow);
+    glowDot(b, 55 * SC * glow, "92,225,255", glow);
     ctx.lineCap = "round"; ctx.shadowBlur = 18; ctx.shadowColor = "#5ce1ff";
-    ctx.strokeStyle = `rgba(200,245,255,${fl})`; ctx.lineWidth = 3 * SC; bolt(a, b, undefined, 2);
+    ctx.strokeStyle = `rgba(200,245,255,${glow})`; ctx.lineWidth = 3 * SC; bolt(a, b);
     ctx.shadowColor = "#ff4fd8";
-    ctx.strokeStyle = `rgba(255,120,230,${0.8 * fl})`; ctx.lineWidth = 1.5 * SC; bolt(a, b, undefined, 1);
-    // percikan liar keluar dari ujung jari
-    if (Math.random() < 0.35){
-      const o = Math.random() < 0.5 ? a : b, ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, L = (40 + Math.random() * 70) * SC;
-      ctx.strokeStyle = `rgba(220,250,255,${0.7 * fl})`; ctx.lineWidth = 1.4 * SC;
-      bolt(o, { x: o.x + Math.cos(ang) * L, y: o.y + Math.sin(ang) * L }, 14 * SC, 1);
-    }
+    ctx.strokeStyle = `rgba(255,120,230,${0.8 * glow})`; ctx.lineWidth = 1.5 * SC; bolt(a, b);
     ctx.shadowBlur = 0;
-  }
-  // dua tangan ✌️ = petir gede nyambung antar tangan
-  if (pairs.length >= 2){
-    const m = pairs.slice(0, 2).map(([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }));
-    const gap = dist(m[0], m[1]);
-    ctx.shadowBlur = 24; ctx.shadowColor = "#b48cff";
-    for (let i = 0; i < 2; i++){
-      ctx.strokeStyle = i ? `rgba(255,140,240,${0.7 * fl})` : `rgba(230,240,255,${fl})`; ctx.lineWidth = (i ? 2 : 4) * SC;
-      bolt(m[0], m[1], Math.min(80 * SC, gap * 0.25), 3);
-    }
-    ctx.shadowBlur = 0;
-    glowDot({ x: (m[0].x + m[1].x) / 2, y: (m[0].y + m[1].y) / 2 }, 40 * SC * fl, "200,160,255", 0.5 * fl);
   }
   ctx.restore();
 }
@@ -1704,14 +1417,11 @@ function mode2(now, dt, fresh){
     }
     if (!seal || seal.state === "fade"){
       swords.forEach((h, i) => {
-        const p = swordTip(h), id = i % 2, last = [...sealTrace].reverse().find(q => q.id === id);
-        if (!last || dist(last, p) > 3 * SC) sealTrace.push({ ...p, t: now, id });
+        const p = swordTip(h), last = [...sealTrace].reverse().find(q => q.id === (h.side === "Left" ? 0 : 1));
+        if (!last || dist(last, p) > 3 * SC) sealTrace.push({ ...p, t: now, id: h.side === "Left" ? 0 : 1 });
       });
       const c = detectCircle(sealTrace);
-      if (c){
-        seal = { ...c, build: 0, scale: 1, alpha: 1, state: "build", born: now, armed: false }; sealTrace = [];
-        shockwave(c.x, c.y, c.r * 0.6, 190); burst(c.x, c.y, 80, 380, [315, 190], 0.8); impact(c.x, c.y, 250, 0.3);
-      }
+      if (c){ seal = { ...c, build: 0, scale: 1, alpha: 1, state: "build", born: now, armed: false }; sealTrace = []; }
     } else if (seal.state === "idle" && hands.length >= 2){
       const two = hands.slice(0, 2), gap = dist(two[0].tip, two[1].tip), hs = (two[0].size + two[1].size) / 2;
       if (gap > hs * 2) seal.armed = true;
@@ -1720,8 +1430,8 @@ function mode2(now, dt, fresh){
   }
   pruneTrace(sealTrace, now);
   drawTrace(sealTrace, now, 315, 190);
-  for (const h of hands) if (swordF[h.side] >= 2 && live && !cardBusy()){
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; glowDot(glide("sw" + h.side, swordTip(h), dt, 26), 26 * SC, "255,79,216", 0.9); ctx.restore();
+  for (const h of hands) if (swordF[h.side] >= 2 && live){
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; glowDot(swordTip(h), 26 * SC, "255,79,216", 0.9); ctx.restore();
   }
   if (!seal) return;
   if (!live && seal.state !== "collapse") seal.state = "fade";
@@ -1742,7 +1452,7 @@ function mode2(now, dt, fresh){
    Kepal tangan -> lubang hitam runtuh & meledak. */
 const SPIN_TURNS = 2.2;
 let hole = null, spin = null, gravityWell = null;
-const LENS = 256;
+const LENS = 200;
 const lensC = document.createElement("canvas"); lensC.width = lensC.height = LENS;
 const lensX = lensC.getContext("2d", { willReadFrequently: true });
 const lensR = new Float32Array(LENS * LENS), lensT = new Float32Array(LENS * LENS);
@@ -1799,18 +1509,6 @@ function drawHole(h, now, dt){
     }
   }
   ctx.setLineDash([]);
-  // jet relativistik: 2 sinar tegak lurus piringan, berdenyut
-  const ja = -0.35 - Math.PI / 2, jl = Rh * (3.2 + Math.sin(now / 140) * 0.4 + Math.random() * 0.3) * h.amt;
-  for (const sg of [1, -1]){
-    const ex = h.x + Math.cos(ja) * jl * sg, ey = h.y + Math.sin(ja) * jl * sg;
-    const g = ctx.createLinearGradient(h.x, h.y, ex, ey);
-    g.addColorStop(0, `rgba(200,220,255,${0.75 * h.amt})`); g.addColorStop(0.4, `rgba(140,120,255,${0.35 * h.amt})`); g.addColorStop(1, "rgba(120,80,255,0)");
-    for (const [w, al] of [[Rh * 0.55, 0.35], [Rh * 0.18, 1]]){
-      ctx.strokeStyle = g; ctx.globalAlpha = al; ctx.lineWidth = w;
-      ctx.beginPath(); ctx.moveTo(h.x + Math.cos(ja) * Rh * sg, h.y + Math.sin(ja) * Rh * sg); ctx.lineTo(ex, ey); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
   // photon ring hugging the horizon
   ctx.lineWidth = 3 * SC; ctx.strokeStyle = `rgba(255,235,210,${0.9 * h.amt})`;
   ctx.beginPath(); ctx.arc(h.x, h.y, Rh * 1.06, 0, Math.PI * 2); ctx.stroke();
@@ -1820,10 +1518,10 @@ function drawHole(h, now, dt){
   // the horizon itself, crisp black over everything
   ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(h.x, h.y, Rh, 0, Math.PI * 2); ctx.fill();
   // debris spiralling in from around the hole
-  const n = Math.round(5 * h.amt);
+  const n = Math.round(3 * h.amt);
   for (let i = 0; i < n; i++){
-    const a = Math.random() * Math.PI * 2, d = half * (1.1 + Math.random() * 0.9), v = (100 + Math.random() * 80) * SC;
-    addSpark(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, -Math.sin(a) * v, Math.cos(a) * v, 1.6, (1.5 + Math.random() * 2.2) * SC, Math.random() < 0.5 ? 35 : Math.random() < 0.5 ? 300 : 200, Math.random() < 0.6 ? 1 : 2);
+    const a = Math.random() * Math.PI * 2, d = half * (1.1 + Math.random() * 0.8);
+    addSpark(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, -Math.sin(a) * 120 * SC, Math.cos(a) * 120 * SC, 1.6, (1.5 + Math.random() * 2) * SC, Math.random() < 0.5 ? 35 : 300);
   }
   gravityWell = { x: h.x, y: h.y, rh: Rh, pull: 900 * SC * h.amt, reach: half * 2.2 };
 }
@@ -1881,8 +1579,8 @@ function drawChargeRing(now){
   return ch;
 }
 /* Glow + tiny orbiting motes on the two raised fingers. */
-function fingerAura(h, now, dt){
-  const a = glide("fa" + h.side, h.p8, dt, 26), b = glide("fb" + h.side, h.p12, dt, 26);
+function fingerAura(h, now){
+  const a = { x: h.lm[8].x * W, y: h.lm[8].y * H }, b = { x: h.lm[12].x * W, y: h.lm[12].y * H };
   const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   ctx.save(); ctx.globalCompositeOperation = "lighter";
   glowDot(a, 22 * SC, "190,120,255", 0.9); glowDot(b, 22 * SC, "92,225,255", 0.9);
@@ -1892,26 +1590,27 @@ function fingerAura(h, now, dt){
   }
   ctx.restore();
   if (Math.random() < 0.5) addSpark(m.x, m.y, (Math.random() - 0.5) * 60 * SC, (Math.random() - 0.5) * 60 * SC, 0.4, 2 * SC, Math.random() < 0.5 ? 275 : 195);
-  return { x: (h.p8.x + h.p12.x) / 2, y: (h.p8.y + h.p12.y) / 2 };   // titik tracking buat hitung putaran (bukan titik tampilan)
+  return m;
 }
 function collapseHole(h){
   shockwave(h.x, h.y, h.r * 0.3, 40);
   setTimeout(() => shockwave(h.x, h.y, h.r * 0.5, 290), 120);
-  setTimeout(() => shockwave(h.x, h.y, h.r * 0.2, 200), 240);
-  burst(h.x, h.y, 300, 1000, [35, 290, 200, 50], 1.1, 1.1);
-  impact(h.x, h.y, 280, 1.1);
+  for (let i = 0; i < 260; i++){
+    const a = Math.random() * Math.PI * 2, sp = (250 + Math.random() * 750) * SC;
+    addSpark(h.x, h.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6 + Math.random() * 0.9, (2 + Math.random() * 4) * SC, Math.random() < 0.5 ? 35 : 290);
+  }
 }
 function mode5(now, dt, fresh){
   const live = state === "visible";
   gravityWell = null;
-  const two = live && !cardBusy() ? hands.find(x => x.count === 2) : null;
+  const two = live ? hands.find(x => x.count === 2) : null;
   let tipMid = null;
-  if (two && !hole) tipMid = fingerAura(two, now, dt);
+  if (two && !hole) tipMid = fingerAura(two, now);
   if (fresh && live){
     if (!hole){
       if (two && tipMid) spinUpdate(tipMid, now);
     } else if (!hole.closing && hands.some(h => h.fist)){
-      if (++hole.fistF >= 3) hole.closing = true;
+      if (++hole.fistF >= 2) hole.closing = true;
     } else if (!hands.some(h => h.fist)) hole.fistF = 0;
   }
   if (spin && !hole){
@@ -1921,7 +1620,6 @@ function mode5(now, dt, fresh){
       if (ch >= 1 && live){
         hole = makeHole({ x: spin.cx, y: spin.cy, r: Math.max(110 * SC, spin.r * 1.4) });
         shockwave(spin.cx, spin.cy, spin.r * 0.4, 275);
-        impact(spin.cx, spin.cy, 270, 0.6);
         for (let i = 0; i < 90; i++){
           const a = Math.random() * Math.PI * 2, d = spin.r * (1.5 + Math.random());
           addSpark(spin.cx + Math.cos(a) * d, spin.cy + Math.sin(a) * d, -Math.cos(a) * 300 * SC, -Math.sin(a) * 300 * SC, 0.5, (2 + Math.random() * 3) * SC, Math.random() < 0.5 ? 275 : 40);
@@ -1939,10 +1637,87 @@ function mode5(now, dt, fresh){
   drawHole(hole, now, dt);
 }
 
+/* ================= Menghilang Gagak (🙏) =================
+   Mode 0 saja: rapatin kedua tangan kayak berdoa ~0.8 dtk -> badan gelap, pecah jadi kawanan burung hitam.
+   Muncul lagi (jentik / Spasi) -> burung terbang balik ngumpul jadi badan. */
+let crowFlag = false, prayLastT = -1e9, prayT0 = 0, prayCtr = null, prayerHold = false;
+const crows = [];
+function addCrow(x, y, inward){
+  if (crows.length >= Math.round(260 * quality)) return;
+  const s = (11 + Math.random() * 14) * SC, ph = Math.random() * 6.28, fr = 11 + Math.random() * 6;
+  if (!inward){
+    const life = 1.3 + Math.random() * 1.3, a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, sp = (160 + Math.random() * 300) * SC;
+    crows.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life, max: life, s, ph, fr, age: 0, inward: false });
+  } else {
+    const life = 0.9 + Math.random() * 0.8, a = -Math.PI / 2 + (Math.random() - 0.5) * 2.8, d = (350 + Math.random() * 500) * SC;
+    crows.push({ x0: x + Math.cos(a) * d, y0: y + Math.sin(a) * d, x1: x, y1: y, x, y, life, max: life, s, ph, fr, age: 0, inward: true });
+  }
+}
+function drawCrow(c, hd, al){
+  const s = c.s, f = Math.sin(c.age * c.fr + c.ph);
+  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(hd); ctx.globalAlpha = Math.max(0, Math.min(1, al));
+  ctx.fillStyle = "#07070c";
+  for (const sg of [-1, 1]){
+    ctx.beginPath(); ctx.moveTo(s * 0.3, sg * s * 0.1);
+    ctx.quadraticCurveTo(-s * 0.05, sg * s * (0.55 + 0.25 * f), -s * 0.3 - s * 0.25 * f, sg * s * (0.9 - 0.45 * Math.abs(f)));
+    ctx.lineTo(-s * 0.4, sg * s * 0.08); ctx.closePath(); ctx.fill();
+  }
+  ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(s * 0.5, 0, s * 0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(s * 0.62, -s * 0.05); ctx.lineTo(s * 0.88, 0); ctx.lineTo(s * 0.62, s * 0.05); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-s * 0.45, 0); ctx.lineTo(-s * 0.85, -s * 0.13); ctx.lineTo(-s * 0.85, s * 0.13); ctx.fill();
+  ctx.restore();
+}
+function drawCrows(dt){
+  for (let i = crows.length - 1; i >= 0; i--){
+    const c = crows[i];
+    c.life -= dt; c.age += dt;
+    if (c.life <= 0){ crows[i] = crows[crows.length - 1]; crows.pop(); continue; }
+    let al, hd;
+    if (c.inward){
+      const p = 1 - c.life / c.max, e = 1 - Math.pow(1 - p, 3);
+      c.x = c.x0 + (c.x1 - c.x0) * e + Math.sin(c.age * 6 + c.ph) * 10 * SC * (1 - p);
+      c.y = c.y0 + (c.y1 - c.y0) * e + Math.cos(c.age * 5 + c.ph) * 8 * SC * (1 - p);
+      hd = Math.atan2(c.y1 - c.y0, c.x1 - c.x0); al = p < 0.8 ? 1 : (1 - p) / 0.2;
+    } else {
+      c.vy -= 60 * SC * dt; c.x += c.vx * dt + Math.sin(c.age * 7 + c.ph) * 20 * SC * dt; c.y += c.vy * dt;
+      hd = Math.atan2(c.vy, c.vx); al = Math.min(1, c.life / c.max * 3);
+    }
+    drawCrow(c, hd, al);
+  }
+}
+/* Pose berdoa: 2 tangan, jari ke atas, telapak/ujung jari/pergelangan saling nempel. */
+function prayerPose(){
+  if (hands.length < 2) return null;
+  const [a, b] = hands, avg = (a.size + b.size) / 2;
+  const upH = h => h.idx && h.mid && h.lm[12].y < h.lm[0].y - 0.06;
+  const px = (p, q) => Math.hypot((p.x - q.x) * W, (p.y - q.y) * H);
+  const cd = dist(a.center, b.center), td = px(a.lm[12], b.lm[12]), wd = px(a.lm[0], b.lm[0]);
+  if (upH(a) && upH(b) && cd < avg * 1.15 && td < avg * 0.95 && wd < avg * 1.3)
+    return { x: (a.center.x + b.center.x) / 2, y: (a.center.y + b.center.y) / 2 };
+  return null;
+}
+function prayerStep(now, fresh){
+  if (mode === 0 && state === "visible"){
+    if (fresh){ const p = prayerPose(); if (p){ prayCtr = p; prayLastT = now; } }
+  } else prayLastT = -1e9;
+  const held = now - prayLastT < 220;
+  prayerHold = held;
+  if (!held){ prayT0 = 0; return; }
+  if (!prayT0) prayT0 = now;
+  const prog = (now - prayT0) / 800, r = 80 * SC;
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.lineWidth = 6 * SC;
+  ctx.strokeStyle = "rgba(200,200,220,0.25)"; ctx.beginPath(); ctx.arc(prayCtr.x, prayCtr.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(235,235,255,0.95)"; ctx.beginPath();
+  ctx.arc(prayCtr.x, prayCtr.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, prog)); ctx.stroke();
+  ctx.restore();
+  label("Gagak", prayCtr.x, prayCtr.y - r - 24 * SC, "rgb(225,225,245)", prog * 1.5);
+  if (prog >= 1){ prayT0 = 0; prayLastT = -1e9; toggle(true); }
+}
+
 /* While vanishing/hidden: no new hand input, effects wind down on their own. */
 function handEffectsIdle(now, dt){
-  hands = []; victory = []; actCand = 0; actProg = 0; drawing = false; shakaT0 = 0; shakaHand = null;
-  fxBegin(dt);
+  hands = []; victory = []; actCand = 0; actProg = 0; drawing = false;
   if (mode === 1) mode1(now, dt, false);
   else if (mode === 2) mode2(now, dt, false);
   else if (mode === 3) mode3(now, dt, false);
@@ -1951,17 +1726,13 @@ function handEffectsIdle(now, dt){
 
   drawBursts(dt);
   drawWaves(dt);
-  drawActivation(now, dt);
+  drawActivation(now);
   drawSparks(dt);
-  cardFx(now, dt, false);
-  fxEnd(dt);
 }
 /* Forget everything about the hands so nothing old pops back when you reappear. */
 function clearHandState(){
   hands = []; victory = []; vtips = []; glow = 0;
   for (const k in fingerHist) delete fingerHist[k];
-  for (const k in lmF) delete lmF[k];
-  glides.clear();
   actCand = 0; actProg = 0; actHand = null; modeFlash = null;
   strokes = []; curStroke = null; drawing = false; tip = null; tipD = null; tipVis = 0; vtipsD = []; fistFrames = 0;
   resetOrb(); resetPortal(); resetSeal(); resetRift();
@@ -1972,610 +1743,18 @@ function clearHandState(){
 /* Tambah mode baru: bikin function mode4(now, dt, fresh), naikin MODE_COUNT, panggil di handEffects. */
 function handEffects(now, dt){
   const fresh = readHands();
+  prayerStep(now, fresh);
   activation(now, fresh);
-  const mf = fresh && !cardBusy();
-  fxBegin(dt);
-  if (mode === 1) mode1(now, dt, mf);
-  else if (mode === 2) mode2(now, dt, mf);
-  else if (mode === 3) mode3(now, dt, mf);
-  else if (mode === 4) mode4(now, dt, mf);
-  else if (mode === 5) mode5(now, dt, mf);
+  if (mode === 1) mode1(now, dt, fresh);
+  else if (mode === 2) mode2(now, dt, fresh);
+  else if (mode === 3) mode3(now, dt, fresh);
+  else if (mode === 4) mode4(now, dt, fresh);
+  else if (mode === 5) mode5(now, dt, fresh);
 
   drawBursts(dt);
   drawWaves(dt);
-  drawActivation(now, dt);
+  drawActivation(now);
   drawSparks(dt);
-  cardFx(now, dt, fresh);
-  fxEnd(dt);
-}
-
-/* ================= 🤙 Muka Hacker: face scan ala terminal =================
-   Tahan 🤙 (jempol + kelingking) buat nyalain / matiin. Jalan di mode apa aja.
-   Face tracker cuma jalan pas efek ini nyala, biar fps aman. */
-const FACE_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-let faceLm = null, faceLoading = null, FC = null;
-let hacker = false, hackerT = 0, hackerAmt = 0, hackerOffT = -1e9, lastBox = null;
-let faceT = null, faceD = null, faceSeen = 0, lastFaceVT = -1;
-let shakaT0 = 0, shakaLatch = false, shakaHand = null;
-const RAIN_CH = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF<>/{}#$";
-const rndCh = () => RAIN_CH[(Math.random() * RAIN_CH.length) | 0];
-let rain = [], glitchUntil = 0, nextGlitch = 0;
-
-function chainOrder(edges){
-  const next = new Map(); edges.forEach(e => next.set(e.start, e.end));
-  const out = [edges[0].start];
-  for (let c = next.get(out[0]); c !== undefined && c !== out[0] && out.length <= edges.length; c = next.get(c)) out.push(c);
-  return out.length > 8 ? out : edges.map(e => e.start);
-}
-function loadFace(){
-  if (faceLm || faceLoading || !makeTask || !FaceLandmarkerCls) return;
-  faceLoading = makeTask(FaceLandmarkerCls, { baseOptions: { modelAssetPath: FACE_URL }, runningMode: "VIDEO", numFaces: 1,
-      minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5 })
-    .then(f => {
-      const C = FaceLandmarkerCls;
-      FC = { tess: C.FACE_LANDMARKS_TESSELATION, oval: chainOrder(C.FACE_LANDMARKS_FACE_OVAL),
-        feat: [...C.FACE_LANDMARKS_LEFT_EYE, ...C.FACE_LANDMARKS_RIGHT_EYE, ...C.FACE_LANDMARKS_LIPS, ...C.FACE_LANDMARKS_LEFT_EYEBROW, ...C.FACE_LANDMARKS_RIGHT_EYEBROW] };
-      faceLm = f;
-    })
-    .catch(e => { console.warn("Face tracker gagal dimuat", e); faceLoading = null; });
-}
-let faceTick = 0;
-function readFace(){
-  if (!faceLm || video.currentTime === lastFaceVT) return;
-  lastFaceVT = video.currentTime;
-  if (quality < 1 && ++faceTick % 2) return;             // fps lagi turun: scan muka selang-seling frame
-
-  let res;
-  try { res = faceLm.detectForVideo(video, performance.now()); } catch (e){ console.warn(e); return; }
-  const lm = res.faceLandmarks?.[0];
-  if (!lm) return;
-  const now = performance.now();
-  if (now - faceSeen > 500) faceD = null;                 // muka baru muncul lagi: jangan meluncur dari posisi lama
-  if (!faceT || faceT.length !== lm.length * 2) faceT = new Float32Array(lm.length * 2);
-  for (let i = 0; i < lm.length; i++){ faceT[i * 2] = lm[i].x * W; faceT[i * 2 + 1] = lm[i].y * H; }
-  faceSeen = now;
-}
-function toggleHacker(at){
-  hacker = !hacker;
-  const c = at || (lastBox ? { x: lastBox.cx, y: lastBox.cy } : { x: W / 2, y: H / 2 });
-  shockwave(c.x, c.y, 50 * SC, 140);
-  if (hacker){
-    hackerT = performance.now(); rain = []; loadFace();
-    burst(c.x, c.y, 70, 400, [140, 120, 165], 0.8); impact(c.x, c.y, 140, 0.3);
-  } else {
-    hackerOffT = performance.now();
-    burst(c.x, c.y, 40, 300, [140, 120], 0.6);
-  }
-  setDetect(hacker ? "🤙 Muka hacker nyala" : "🤙 Muka hacker mati", "ok", true);
-}
-/* Teks yang tetep kebaca walau layar dicerminin. align "left" = mulai dari x ke kanan (di layar). */
-function htext(t, x, y, px, color, alpha = 1, align = "left"){
-  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  ctx.font = `700 ${Math.round(px * SC)}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
-  ctx.textBaseline = "middle"; ctx.textAlign = align;
-  if (mirrorEl.checked){ ctx.translate(x, y); ctx.scale(-1, 1); ctx.translate(-x, -y); }
-  ctx.fillStyle = color; ctx.fillText(t, x, y);
-  ctx.restore();
-}
-const fx = i => faceD[i * 2], fy = i => faceD[i * 2 + 1];
-function drawHacker(now, dt, live){
-  if (!hacker && !card && hackerAmt <= 0 && now - hackerOffT > 900) return;
-  if (live && (hacker || card)) readFace();            // pas kartu keluar: cari muka buat target kepingan
-  const seen = live && hacker && faceT && now - faceSeen < 350;
-  hackerAmt = seen ? Math.min(1, hackerAmt + dt * 2.5) : Math.max(0, hackerAmt - dt * 2.5);
-  if (faceT){
-    if (!faceD || faceD.length !== faceT.length) faceD = Float32Array.from(faceT);
-    else {
-      // smoothing adaptif ala 1€: geser dikit (jitter) = diredam kuat, gerak gede = langsung ngikut
-      const inv = 1 / SC;
-      for (let i = 0; i < faceT.length; i++){
-        const d = faceT[i] - faceD[i], k = 1 - Math.exp(-dt * (9 + Math.min(60, Math.abs(d) * inv * 2.2)));
-        faceD[i] += d * k;
-      }
-    }
-  }
-  const boot = (now - hackerT) / 1000, G = "rgb(0,255,140)", GL = "rgb(190,255,210)";
-  const blink = Math.sin(now / 90) > -0.3;
-
-  if (hackerAmt > 0.01 && faceD && FC){
-    const a = hackerAmt * hackerAmt * (3 - 2 * hackerAmt);
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const i of FC.oval){ const x = fx(i), y = fy(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    const bw = x1 - x0, bh = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    lastBox = { x0, y0, x1, y1, cx, cy };
-    const oval = () => { ctx.beginPath(); FC.oval.forEach((i, k) => k ? ctx.lineTo(fx(i), fy(i)) : ctx.moveTo(fx(i), fy(i))); ctx.closePath(); };
-
-    // 1) di dalam muka: tint hijau, scanline, hujan kode
-    ctx.save(); oval(); ctx.clip();
-    ctx.globalCompositeOperation = "color"; ctx.fillStyle = `rgba(0,255,110,${0.8 * a})`; ctx.fillRect(x0, y0, bw, bh);
-    ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = `rgba(0,255,120,${0.07 * a})`; ctx.fillRect(x0, y0, bw, bh);
-    ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = `rgba(0,0,0,${0.22 * a})`;
-    for (let y = y0 + (now / 40 % 4) * SC; y < y1; y += 4 * SC) ctx.fillRect(x0, y, bw, 1.5 * SC);
-    const colW = 13 * SC, cols = Math.max(4, Math.ceil(bw / colW)), len = 11;
-    while (rain.length < cols) rain.push({ y: Math.random() * 1.4 - 0.2, sp: 0.3 + Math.random() * 0.5, ch: [] });
-    ctx.globalCompositeOperation = "lighter";
-    ctx.font = `700 ${Math.round(12 * SC)}px ui-monospace, Consolas, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    if (mirrorEl.checked){ ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); }
-    for (let c = 0; c < cols; c++){
-      const r = rain[c];
-      r.y += r.sp * dt;
-      if (r.y - len * 0.045 > 1){ r.y = -Math.random() * 0.4; r.sp = 0.3 + Math.random() * 0.5; }
-      const x = x0 + (c + 0.5) * colW;
-      for (let j = 0; j < len; j++){
-        const yy = r.y - j * 0.045;
-        if (yy < 0 || yy > 1) continue;
-        if (!r.ch[j] || Math.random() < 0.06) r.ch[j] = rndCh();
-        ctx.fillStyle = j ? `rgba(0,255,100,${(1 - j / len) * 0.6 * a})` : `rgba(220,255,230,${0.95 * a})`;
-        ctx.fillText(r.ch[j], x, y0 + yy * bh);
-      }
-    }
-    ctx.restore();
-
-    // 2) glitch: potongan muka geser sebentar, tiap beberapa detik
-    if (now > nextGlitch){ glitchUntil = now + 80 + Math.random() * 120; nextGlitch = now + 1800 + Math.random() * 3200; }
-    const glitching = now < glitchUntil;
-    if (glitching){
-      ctx.save(); oval(); ctx.clip();
-      for (let b = 0; b < 3; b++){
-        const by = y0 + Math.random() * bh, hh = (6 + Math.random() * 22) * SC, off = (Math.random() - 0.5) * 50 * SC;
-        ctx.drawImage(video, x0, by, bw, hh, x0 + off, by, bw, hh);
-        ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = `rgba(${b % 2 ? "255,0,160" : "0,255,140"},0.35)`; ctx.fillRect(x0 + off, by, bw, hh);
-        ctx.globalCompositeOperation = "source-over";
-      }
-      ctx.restore();
-    }
-
-    // 3) wireframe mesh + titik + garis scan
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = ctx.lineCap = "round";
-    ctx.strokeStyle = `rgba(0,255,120,${0.2 * a})`; ctx.lineWidth = 0.8 * SC; ctx.beginPath();
-    for (const e of FC.tess){ ctx.moveTo(fx(e.start), fy(e.start)); ctx.lineTo(fx(e.end), fy(e.end)); }
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(120,255,170,${0.85 * a})`; ctx.lineWidth = 1.6 * SC; ctx.beginPath();
-    for (const e of FC.feat){ ctx.moveTo(fx(e.start), fy(e.start)); ctx.lineTo(fx(e.end), fy(e.end)); }
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(0,255,140,${0.9 * a})`; ctx.lineWidth = 2 * SC; oval(); ctx.stroke();
-    const sy = y0 - bh * 0.1 + (now / 1700 % 1) * bh * 1.2, band = 20 * SC;
-    const n = faceD.length / 2;
-    for (let i = 0; i < n; i += 3){
-      const px = fx(i), py = fy(i), d = Math.abs(py - sy), b = d < band ? 1 - d / band : 0, s = (1.6 + b * 2.4) * SC;
-      ctx.fillStyle = b ? `rgba(220,255,230,${(0.4 + 0.6 * b) * a})` : `rgba(0,255,120,${0.35 * a})`;
-      ctx.fillRect(px - s / 2, py - s / 2, s, s);
-    }
-    const sg = ctx.createLinearGradient(0, sy - 36 * SC, 0, sy);
-    sg.addColorStop(0, "rgba(0,255,140,0)"); sg.addColorStop(1, `rgba(0,255,140,${0.3 * a})`);
-    ctx.fillStyle = sg; ctx.fillRect(x0 - 20 * SC, sy - 36 * SC, bw + 40 * SC, 36 * SC);
-    ctx.strokeStyle = `rgba(190,255,210,${0.9 * a})`; ctx.lineWidth = 2 * SC;
-    ctx.beginPath(); ctx.moveTo(x0 - 20 * SC, sy); ctx.lineTo(x1 + 20 * SC, sy); ctx.stroke();
-
-    // 4) bidikan di kedua mata
-    const eyes = n >= 478 ? [[468, 33, 133], [473, 362, 263]] : [[-1, 33, 133], [-1, 362, 263]];
-    for (const [ir, c1, c2] of eyes){
-      const ex = ir >= 0 ? fx(ir) : (fx(c1) + fx(c2)) / 2, ey = ir >= 0 ? fy(ir) : (fy(c1) + fy(c2)) / 2;
-      const er = Math.max(8 * SC, Math.hypot(fx(c1) - fx(c2), fy(c1) - fy(c2)) * 0.55);
-      ctx.strokeStyle = `rgba(0,255,140,${0.9 * a})`; ctx.lineWidth = 1.5 * SC;
-      ctx.setLineDash([er * 0.5, er * 0.3]); ctx.lineDashOffset = -now / 20;
-      ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(ex - er * 1.5, ey); ctx.lineTo(ex - er * 0.6, ey); ctx.moveTo(ex + er * 0.6, ey); ctx.lineTo(ex + er * 1.5, ey);
-      ctx.moveTo(ex, ey - er * 1.5); ctx.lineTo(ex, ey - er * 0.6); ctx.moveTo(ex, ey + er * 0.6); ctx.lineTo(ex, ey + er * 1.5);
-      ctx.stroke();
-      ctx.fillStyle = `rgba(255,60,90,${0.9 * a * (blink ? 1 : 0.4)})`; ctx.beginPath(); ctx.arc(ex, ey, 2.2 * SC, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 4b) radar muter ngelilingin kepala
-    {
-      const R = Math.max(bw, bh) * 0.78, sweep = now / 650;
-      ctx.lineWidth = 1.5 * SC; ctx.strokeStyle = `rgba(0,255,140,${0.35 * a})`;
-      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath();
-      for (let i = 0; i < 72; i++){
-        const an = i * Math.PI / 36 - now / 4000, l = i % 6 ? 6 : 14;
-        ctx.moveTo(cx + Math.cos(an) * R, cy + Math.sin(an) * R); ctx.lineTo(cx + Math.cos(an) * (R + l * SC), cy + Math.sin(an) * (R + l * SC));
-      }
-      ctx.stroke();
-      for (let j = 0; j < 14; j++){                                  // ekor sapuan radar
-        ctx.strokeStyle = `rgba(0,255,140,${0.55 * a * (1 - j / 14)})`; ctx.lineWidth = (4 - j * 0.2) * SC;
-        ctx.beginPath(); ctx.arc(cx, cy, R, sweep - j * 0.045 - 0.045, sweep - j * 0.045); ctx.stroke();
-      }
-      ctx.lineWidth = 3 * SC; ctx.strokeStyle = `rgba(190,255,210,${0.8 * a})`;
-      ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, -now / 900, -now / 900 + 0.9); ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, -now / 900 + Math.PI, -now / 900 + Math.PI + 0.9); ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  // booting / nyari muka / mati
-  if (hacker && live && !seen && boot > 0.8 && blink){
-    htext(faceLm ? "▒ SCANNING FOR FACE…" : "▒ LOADING FACE AI…", W / 2, 70 * SC, 20, "rgb(255,210,90)", 0.9, "center");
-  }
-  if (!hacker && now - hackerOffT < 900 && lastBox){
-    const k = (now - hackerOffT) / 900;
-    if (Math.random() > k * 0.7) htext("✖ DISCONNECTED", lastBox.cx, lastBox.cy, 26, "rgb(255,70,90)", 1 - k, "center");
-  }
-}
-
-/* ================= 🃏 Kartu hacker: dipegang, dilempar, nempel ke muka =================
-   🤙 tahan → kartu muncul di tangan. Jepit pakai telunjuk + tengah dirapetin, puter jari = kartu ikut muter.
-   Renggangin 2 jari → kartu retak, pecah jadi kepingan, melayang sebentar → kepingan nyusun ulang di muka → filter hacker nyala.
-   🤙 lagi pas filter nyala → kartu copot dari muka & terbang pergi. */
-const CARD_W = 250, CARD_H = 350;
-function makeCardArt(back){
-  const c = document.createElement("canvas"); c.width = CARD_W; c.height = CARD_H;
-  const x = c.getContext("2d"), G = "#00ff8c";
-  const rr = (X, Y, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(X, Y, w, h, r); else x.rect(X, Y, w, h); };
-  const g = x.createLinearGradient(0, 0, CARD_W, CARD_H); g.addColorStop(0, "#03140c"); g.addColorStop(1, "#0b2c1b");
-  rr(4, 4, CARD_W - 8, CARD_H - 8, 22); x.fillStyle = g; x.fill();
-  x.save(); rr(4, 4, CARD_W - 8, CARD_H - 8, 22); x.clip();
-  x.textAlign = "center"; x.textBaseline = "middle";
-  if (back){
-    x.strokeStyle = "rgba(0,255,140,0.16)"; x.lineWidth = 1;
-    for (let i = -CARD_H; i < CARD_W + CARD_H; i += 16){
-      x.beginPath(); x.moveTo(i, 0); x.lineTo(i + CARD_H, CARD_H); x.stroke();
-      x.beginPath(); x.moveTo(i, CARD_H); x.lineTo(i + CARD_H, 0); x.stroke();
-    }
-    x.strokeStyle = G; x.lineWidth = 4; x.beginPath();
-    for (let v = 0; v <= 6; v++){ const a = v * Math.PI / 3 - Math.PI / 2, px = CARD_W / 2 + Math.cos(a) * 64, py = CARD_H / 2 + Math.sin(a) * 64; v ? x.lineTo(px, py) : x.moveTo(px, py); }
-    x.stroke();
-    x.fillStyle = G; x.font = "800 50px ui-monospace, Consolas, monospace"; x.fillText("JH", CARD_W / 2, CARD_H / 2 + 2);
-  } else {
-    x.fillStyle = "rgba(0,255,140,0.05)"; for (let y = 0; y < CARD_H; y += 4) x.fillRect(0, y, CARD_W, 1.5);
-    x.textAlign = "left"; x.fillStyle = G; x.font = "700 15px ui-monospace, Consolas, monospace"; x.fillText("ACCESS GRANTED", 20, 32);
-    x.fillStyle = "rgba(125,255,176,0.85)"; rr(20, 52, 46, 36, 6); x.fill();
-    x.strokeStyle = "#03140c"; x.lineWidth = 2; x.beginPath(); x.moveTo(20, 70); x.lineTo(66, 70); x.moveTo(43, 52); x.lineTo(43, 88); x.stroke();
-    const cx = CARD_W / 2, cy = 180;
-    x.strokeStyle = G; x.lineWidth = 3; x.beginPath(); x.ellipse(cx, cy, 52, 66, 0, 0, Math.PI * 2); x.stroke();
-    x.lineWidth = 1.2; x.strokeStyle = "rgba(0,255,140,0.6)";
-    for (let i = -2; i <= 2; i++){ x.beginPath(); x.ellipse(cx, cy, Math.abs(i) * 13 + 4, 66, 0, 0, Math.PI * 2); x.stroke(); }
-    for (let i = -3; i <= 3; i++){ const yy = cy + i * 18, ww = 52 * Math.sqrt(Math.max(0, 1 - (i * 18 / 66) ** 2)); x.beginPath(); x.moveTo(cx - ww, yy); x.lineTo(cx + ww, yy); x.stroke(); }
-    x.strokeStyle = "#ff4060"; x.lineWidth = 2;
-    for (const ex of [cx - 20, cx + 20]){ x.beginPath(); x.arc(ex, cy - 12, 8, 0, Math.PI * 2); x.stroke(); }
-    x.strokeStyle = G; x.lineWidth = 3;
-    for (const [X, Y, sx, sy] of [[cx - 78, cy - 90, 1, 1], [cx + 78, cy - 90, -1, 1], [cx - 78, cy + 90, 1, -1], [cx + 78, cy + 90, -1, -1]]){
-      x.beginPath(); x.moveTo(X + sx * 18, Y); x.lineTo(X, Y); x.lineTo(X, Y + sy * 18); x.stroke();
-    }
-    x.textAlign = "center"; x.fillStyle = "#c8ffe0"; x.font = "800 26px ui-monospace, Consolas, monospace"; x.fillText("FACE//HACK", cx, 292);
-    x.fillStyle = G; let bx = 34;
-    for (let i = 0; bx < CARD_W - 34; i++){ const w = 1 + ((i * 7919) % 4); x.fillRect(bx, 312, w, 18); bx += w + 2 + ((i * 31) % 3); }
-  }
-  x.restore();
-  rr(4, 4, CARD_W - 8, CARD_H - 8, 22); x.lineWidth = 5; x.strokeStyle = G; x.stroke();
-  rr(13, 13, CARD_W - 26, CARD_H - 26, 15); x.lineWidth = 1.5; x.strokeStyle = "rgba(200,255,224,0.7)"; x.stroke();
-  return c;
-}
-const cardFront = makeCardArt(false), cardBack = makeCardArt(true);
-let card = null, cardTrail = [];
-const cardHist = [];
-const cardBusy = () => !!card && (card.state === "held" || card.state === "float" || card.state === "shatter" || card.state === "snap");
-
-function paintCard(x, y, h, rz, ry, alpha, glow = 1, sheen = true){
-  if (h < 2 || alpha <= 0) return;
-  const w = h * CARD_W / CARD_H, c = Math.cos(ry), img = c >= 0 ? cardFront : cardBack;
-  ctx.save(); ctx.globalAlpha = Math.min(1, alpha);
-  ctx.translate(x, y); ctx.rotate(rz);
-  ctx.scale((mirrorEl.checked ? -1 : 1) * Math.max(0.03, Math.abs(c)), 1);   // flip 3D + biar tulisan kebaca pas dicerminin
-  ctx.transform(1, Math.sin(ry) * 0.12, 0, 1, 0, 0);                          // miring dikit = kesan perspektif
-  if (glow > 0){ ctx.shadowBlur = 28 * SC * glow; ctx.shadowColor = "rgba(0,255,140,0.9)"; }
-  ctx.drawImage(img, -w / 2, -h / 2, w, h);
-  ctx.shadowBlur = 0;
-  if (sheen){                                                                  // kilau yang nyapu pas kartu muter
-    const p = Math.min(0.9, Math.max(0.1, Math.sin(ry) * 0.5 + 0.5)), m = 4 * h / CARD_H;
-    const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-    g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(p - 0.1, "rgba(255,255,255,0)");
-    g.addColorStop(p, "rgba(200,255,225,0.38)"); g.addColorStop(p + 0.1, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.fillRect(-w / 2 + m, -h / 2 + m, w - 2 * m, h - 2 * m);
-  }
-  ctx.restore();
-}
-function faceInfo(){
-  if (!faceD || !FC || performance.now() - faceSeen > 600) return null;
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const i of FC.oval){ const x = fx(i), y = fy(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, h: (y1 - y0) * 1.1, roll: Math.atan2(fy(263) - fy(33), fx(263) - fx(33)) };
-}
-/* Kartu dijepit di ujung telunjuk + tengah; kalau jari lain, ngambang di atas telapak. */
-function cardAnchor(h){
-  const c = h.center;
-  if (h.idx && h.mid){
-    // sumbu jari: dari buku jari (telunjuk+tengah) ke ujungnya → kartu muter persis ngikutin arah jari
-    const m = { x: (h.p8.x + h.p12.x) / 2, y: (h.p8.y + h.p12.y) / 2 };
-    const k = { x: (h.lm[5].x + h.lm[9].x) / 2 * W, y: (h.lm[5].y + h.lm[9].y) / 2 * H };
-    const dx = m.x - k.x, dy = m.y - k.y, L = Math.hypot(dx, dy) || 1;
-    return { x: m.x + dx / L * h.size * 0.32, y: m.y + dy / L * h.size * 0.32, rz: Math.atan2(dy, dx) + Math.PI / 2 - 0.12 };
-  }
-  if (h.idx){
-    // ☝️: kartu ngambang di atas ujung telunjuk, muter kayak gasing
-    const k = { x: h.lm[5].x * W, y: h.lm[5].y * H }, dx = h.p8.x - k.x, dy = h.p8.y - k.y, L = Math.hypot(dx, dy) || 1;
-    return { x: h.p8.x + dx / L * h.size * 0.75, y: h.p8.y + dy / L * h.size * 0.75, rz: Math.atan2(dy, dx) + Math.PI / 2, spin: true, tip: h.p8, ux: dx / L, uy: dy / L };
-  }
-  const wx = h.lm[0].x * W, wy = h.lm[0].y * H, dx = c.x - wx, dy = c.y - wy, L = Math.hypot(dx, dy) || 1;
-  return { x: c.x + dx / L * h.size * 1.05, y: c.y + dy / L * h.size * 1.05, rz: Math.atan2(dy, dx) + Math.PI / 2 };
-}
-function summonCard(h){
-  loadFace();
-  const a = cardAnchor(h), now = performance.now();
-  card = { state: "held", side: h.side, born: now, x: a.x, y: a.y, tx: a.x, ty: a.y, rz: a.rz, trz: a.rz,
-    h: h.size * 1.05, th: h.size * 1.05, spin: 0, spinV: 0, ry: 0, vx: 0, vy: 0, lostT: 0, swordT: 0, veeF: 0, spinMode: false, tip: null };
-  cardHist.length = 0;
-  shockwave(a.x, a.y, 30 * SC, 140); burst(a.x, a.y, 50, 300, [140, 120, 170], 0.7);
-  setDetect("🃏 Kartu muncul. ☝️ = kartu muter di jari. Jepit telunjuk + tengah rapet, terus renggangin lebar = kartu ke muka!", "ok", true);
-}
-function poofCard(){
-  if (!card) return;
-  burst(card.x, card.y, 50, 320, [140, 120, 170], 0.6); shockwave(card.x, card.y, 30 * SC, 140);
-  card = null; cardTrail = [];
-}
-/* Renggangin 2 jari: kartu kepotong → potongan ngumpul muter di celah 2 jari → melayang satu-satu ke depan muka
-   → nyusun jadi kartu utuh → kartu "nyatu" ke muka (garis scan nyapu, di baliknya filter muncul). */
-const SH_C = 3, SH_R = 4, SH_N = SH_C * SH_R;
-const PH = { crack: 0.12, gather: 0.32, gap: 0.05, fly: 0.75, snap: 0.18, merge: 0.65 };
-const gapOf = h => ({ x: (h.p8.x + h.p12.x) / 2, y: (h.p8.y + h.p12.y) / 2 });
-function launchCard(now, h){
-  const order = [...Array(SH_N).keys()].sort(() => Math.random() - 0.5), sh = [];
-  for (let r = 0; r < SH_R; r++) for (let c = 0; c < SH_C; c++){
-    sh.push({ c, r, ox: (c + 0.5) / SH_C - 0.5, oy: (r + 0.5) / SH_R - 0.5, a0: Math.random() * 6.283, rad: 0.5 + Math.random() * 0.5,
-      spin: (Math.random() - 0.5) * 6, flip: 1 + Math.random() * 1.5, order: order[r * SH_C + c] });
-  }
-  const g = h ? gapOf(h) : { x: card.x, y: card.y };
-  Object.assign(card, { state: "shatter", t0: now, from: { x: card.x, y: card.y, h: card.h, rz: card.rz }, shards: sh, G: g,
-    fallback: { x: W / 2, y: H * 0.4, h: H * 0.45, roll: 0 } });
-  shockwave(card.x, card.y, card.h * 0.3, 140); burst(card.x, card.y, 50, 380, [140, 170, 60], 0.6); impact(card.x, card.y, 140, 0.25);
-  setDetect("🃏 Kartu kepotong, terbang ke muka!", "ok", true);
-}
-function assembleCard(now){
-  const f = faceInfo() || card.fallback;
-  Object.assign(card, { state: "snap", t0: now, last: f });
-  impact(f.x, f.y, 140, 0.5); shockwave(f.x, f.y, f.h * 0.3, 140);
-  burst(f.x, f.y, 70, 450, [140, 120, 170], 0.7);
-}
-function peelCard(){
-  const f = faceInfo();
-  if (hacker) toggleHacker(f ? { x: f.x, y: f.y } : null);
-  if (!f) return;
-  card = { state: "peel", t0: performance.now(), x: f.x, y: f.y, h: f.h, rz: f.roll, ry: 0, start: f, dir: { x: f.x < W / 2 ? -1 : 1, y: -0.55 } };
-}
-/* 🤙 = satu tombol buat semuanya, tergantung keadaan. */
-function shakaAction(h){
-  if (cardBusy() && card.state !== "shatter"){ poofCard(); setDetect("🃏 Kartu disimpen", "ok", true); return; }
-  if (card) return;                                   // lagi pecah / nempel: tunggu
-  if (hacker){ peelCard(); return; }
-  summonCard(h);
-}
-const lerpAng = (a, b, t) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * t; };
-
-function cardFx(now, dt, fresh){
-  if (!card) return;
-  const live = state === "visible";
-  if (!live && cardBusy()){ poofCard(); return; }
-
-  if (card.state === "held" || card.state === "float"){
-    if (fresh){
-      const h = hands.find(x => x.side === card.side) || hands[0];
-      if (h){
-        card.side = h.side; card.lostT = 0;
-        if (card.state === "float") card.state = "held";
-        const a = cardAnchor(h);
-        card.tx = a.x; card.ty = a.y; card.trz = a.rz; card.th = h.size * 1.05;
-        card.spinMode = !!a.spin; card.tip = a.spin ? { x: a.tip.x, y: a.tip.y, ux: a.ux, uy: a.uy } : null;
-        cardHist.push({ x: h.palm.x, y: h.palm.y, t: now });
-        while (cardHist.length > 1 && now - cardHist[0].t > 160) cardHist.shift();
-        const o = cardHist[0], dtv = (now - o.t) / 1000;
-        if (dtv > 0.05){ card.vx = (h.palm.x - o.x) / dtv; card.vy = (h.palm.y - o.y) / dtv; }
-        // pemicu ketat: rapet (sword) minimal 0.5 dtk → renggang LEBAR (≥0.75× panjang telunjuk) 4 frame berturut-turut
-        if (h.pair === "sword"){ if (!card.swordT) card.swordT = now; card.veeF = 0; }
-        else if (h.idx && h.mid && card.swordT && now - card.swordT > 500 && now - card.born > 900 && h.spreadR > 0.75){
-          if (++card.veeF >= 4){ launchCard(now, h); return; }
-        }
-        else if (h.idx && h.mid){ card.veeF = 0; }                             // renggang tanggung: belum dihitung
-        else { card.swordT = 0; card.veeF = 0; }
-      } else {
-        if (!card.lostT){ card.lostT = now; card.state = "float"; card.swordT = 0; card.veeF = 0; }
-        cardHist.length = 0;
-      }
-    }
-    if (card.state === "float" && now - card.lostT > 2500){ poofCard(); setDetect("🃏 Tangan nggak keliatan, kartu ilang", "no", true); return; }
-  }
-
-  if (card.state === "held" || card.state === "float"){
-    const e = 1 - Math.exp(-dt * 26);
-    card.x += (card.tx - card.x) * e; card.y += (card.ty - card.y) * e;
-    card.h += (card.th - card.h) * e * 0.5; card.rz = lerpAng(card.rz, card.trz, e);
-    // kibas ke samping = kartu muter balik; diem = balik ngadep depan
-    const spinning = card.state === "held" && card.spinMode;
-    card.spinV = approach(card.spinV, spinning ? 9 : card.state === "held" ? card.vx / (260 * SC) : 0, dt, spinning ? 3 : 5);
-    card.spin += card.spinV * dt;
-    if (Math.abs(card.spinV) < 0.6) card.spin = approach(card.spin, Math.round(card.spin / 6.283) * 6.283, dt, 5);
-    const s0 = Math.min(1, (now - card.born) / 380), se = 1 - Math.pow(1 - s0, 3);
-    card.ry = card.spin + (spinning ? 0 : Math.sin(now / 650) * 0.35) + (1 - se) * Math.PI * 3;
-    const fl = card.state === "float", bob = fl ? Math.sin(now / 300) * 6 * SC : spinning ? Math.sin(now / 220) * 4 * SC : 0;
-    const al = fl ? Math.min(1, (2500 - (now - card.lostT)) / 600) : 1;
-    if (spinning && card.tip){                                              // cincin levitasi di ujung telunjuk
-      const t = card.tip, pz = (now / 500) % 1;
-      ctx.save(); ctx.globalCompositeOperation = "lighter";
-      glowDot(t, 26 * SC, "0,255,140", 0.55);
-      for (const q of [pz, (pz + 0.5) % 1]){
-        ctx.strokeStyle = `rgba(0,255,140,${0.8 * (1 - q)})`; ctx.lineWidth = 2 * SC;
-        ctx.beginPath(); ctx.ellipse(t.x + t.ux * q * card.h * 0.5, t.y + t.uy * q * card.h * 0.5, card.h * (0.18 + q * 0.2), card.h * (0.06 + q * 0.07), Math.atan2(t.uy, t.ux) + Math.PI / 2, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
-      if (Math.random() < 0.5) addSpark(t.x, t.y, t.ux * 120 * SC + (Math.random() - 0.5) * 60 * SC, t.uy * 120 * SC + (Math.random() - 0.5) * 60 * SC, 0.5, (1.5 + Math.random() * 2) * SC, 140, 1);
-    }
-    const armed = card.swordT && now - card.swordT > 500;                   // udah kejepit rapet: siap dilepas
-    paintCard(card.x, card.y + bob, card.h * se, card.rz, card.ry, al, (armed ? 1.6 : 1) + 0.3 * Math.sin(now / 200));
-    if (armed){
-      const pz = (now / 700) % 1;
-      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = `rgba(0,255,140,${0.7 * (1 - pz)})`; ctx.lineWidth = 2 * SC;
-      ctx.beginPath(); ctx.arc(card.x, card.y + bob, card.h * (0.6 + pz * 0.35), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-    }
-    if (Math.random() < 0.35){
-      const a = Math.random() * 6.283, r = card.h * 0.5;
-      addSpark(card.x + Math.cos(a) * r * 0.7, card.y + Math.sin(a) * r, (Math.random() - 0.5) * 60 * SC, -(20 + Math.random() * 50) * SC, 0.5, (1.5 + Math.random() * 2) * SC, Math.random() < 0.7 ? 140 : 170, Math.random() < 0.5 ? 0 : 2);
-    }
-  } else if (card.state === "shatter"){
-    if (fresh){ const h = hands.find(x => x.side === card.side) || hands[0]; if (h && h.idx && h.mid) card.G = gapOf(h); }
-    const G = glide("gap", card.G, dt, 20);
-    const T = (now - card.t0) / 1000, f = faceInfo() || card.fallback, F = card.from;
-    const fh = f.h, fw = fh * CARD_W / CARD_H, cw0 = F.h * CARD_W / CARD_H, mir = mirrorEl.checked ? -1 : 1;
-    const sw = CARD_W / SH_C, shh = CARD_H / SH_R, small = F.h * 0.36;
-    if (T < PH.crack){                                                         // retak
-      paintCard(F.x, F.y, F.h, F.rz, 0, 1, 2);
-      ctx.save(); ctx.translate(F.x, F.y); ctx.rotate(F.rz); ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "rgba(230,255,240,0.95)"; ctx.lineWidth = 2.5 * SC; ctx.beginPath();
-      for (let c = 1; c < SH_C; c++){ const x = (c / SH_C - 0.5) * cw0; ctx.moveTo(x, -F.h / 2); ctx.lineTo(x + (Math.random() - 0.5) * 8 * SC, F.h / 2); }
-      for (let r = 1; r < SH_R; r++){ const y = (r / SH_R - 0.5) * F.h; ctx.moveTo(-cw0 / 2, y); ctx.lineTo(cw0 / 2, y + (Math.random() - 0.5) * 8 * SC); }
-      ctx.stroke(); ctx.restore();
-    } else {
-      const tg = Math.min(1, (T - PH.crack) / PH.gather);
-      const flyStart = PH.crack + PH.gather, left = card.shards.some(p => T - flyStart - p.order * PH.gap < 0);
-      if (left){                                                                // pusaran di celah 2 jari
-        ctx.save(); ctx.globalCompositeOperation = "lighter";
-        glowDot(G, F.h * 0.35 * tg, "0,255,140", 0.45);
-        ctx.strokeStyle = "rgba(0,255,140,0.6)"; ctx.lineWidth = 2 * SC;
-        ctx.beginPath(); ctx.arc(G.x, G.y, F.h * 0.22, now / 120, now / 120 + 2); ctx.stroke();
-        ctx.restore();
-      }
-      let done = true;
-      for (const p of card.shards){
-        const sx0 = F.x + (Math.cos(F.rz) * p.ox * mir * cw0 - Math.sin(F.rz) * p.oy * F.h);
-        const sy0 = F.y + (Math.sin(F.rz) * p.ox * mir * cw0 + Math.cos(F.rz) * p.oy * F.h);
-        const orb = p.a0 + now / 160, rr = F.h * 0.16 * p.rad;
-        if (p.gx == null || T - flyStart - p.order * PH.gap < 0){             // muter di celah jari (posisi terakhir dikunci pas berangkat)
-          p.gx = G.x + Math.cos(orb) * rr; p.gy = G.y + Math.sin(orb) * rr * 0.6; p.gr = orb;
-        }
-        const gx = p.gx, gy = p.gy;
-        const tc = Math.max(0, Math.min(1, (T - flyStart - p.order * PH.gap) / PH.fly));
-        let x, y, sc, rz, sx = 1, glow = 1.3;
-        if (tc <= 0){
-          const e = 1 - Math.pow(1 - tg, 3);
-          x = sx0 + (gx - sx0) * e; y = sy0 + (gy - sy0) * e;
-          sc = F.h + (small - F.h) * e; rz = F.rz + p.spin * e + p.gr * 0.3 * e;
-          done = false;
-        } else {
-          const tx = f.x + (Math.cos(f.roll) * p.ox * mir * fw - Math.sin(f.roll) * p.oy * fh);
-          const ty = f.y + (Math.sin(f.roll) * p.ox * mir * fw + Math.cos(f.roll) * p.oy * fh);
-          const e = tc * tc * (3 - 2 * tc), u = 1 - e;
-          // jalur lewat tengah layar = lewat persis di depan lensa
-          const mx = W / 2 + (tx - W / 2) * 0.15 + (p.ox * mir) * W * 0.12, my = H * 0.5 + p.oy * H * 0.12;
-          x = u * u * gx + 2 * u * e * mx + e * e * tx; y = u * u * gy + 2 * u * e * my + e * e * ty;
-          const peak = Math.pow(Math.sin(Math.PI * e), 1.4);
-          sc = small + (fh - small) * e + peak * H * 2.6;                               // kepingan segede layar pas di depan kamera
-          if (!p.whoosh && e > 0.45){ p.whoosh = true; shakeAmt = Math.max(shakeAmt, 5 * SC); }
-          p.near = peak;
-          const r0 = F.rz + p.spin + p.gr * 0.3;
-          rz = lerpAng(r0, f.roll, e) + Math.sin(Math.PI * e) * p.spin * 0.4;
-          sx = Math.cos(Math.sin(Math.PI * e) * p.flip * Math.PI);                    // kepingan kebalik-balik 3D di udara
-          glow = 1 + (1 - e) * 0.8;
-          if (tc < 1) done = false;
-          if (tc < 1 && Math.random() < 0.3) addSpark(x, y, (Math.random() - 0.5) * 90 * SC, (Math.random() - 0.5) * 90 * SC, 0.4, (1.5 + Math.random() * 2) * SC, 140, 1);
-        }
-        const dw = sc * CARD_W / CARD_H / SH_C, dh = sc / SH_R;
-        const near = tc > 0 && tc < 1 ? p.near || 0 : 0;
-        ctx.save(); ctx.translate(x, y); ctx.rotate(rz); ctx.scale(mir * Math.max(0.06, Math.abs(sx)), 1);
-        ctx.globalAlpha = 1 - near * 0.3;                                             // deket lensa = agak tembus (kayak blur)
-        if (near < 0.5){ ctx.shadowBlur = 14 * SC * glow; ctx.shadowColor = "rgba(0,255,140,0.9)"; }
-        ctx.drawImage(sx >= 0 ? cardFront : cardBack, p.c * sw, p.r * shh, sw, shh, -dw / 2, -dh / 2, dw + 0.8, dh + 0.8);
-        ctx.shadowBlur = 0; ctx.globalCompositeOperation = "lighter";
-        ctx.strokeStyle = `rgba(150,255,200,${0.35 * glow})`; ctx.lineWidth = 1.5 * SC; ctx.strokeRect(-dw / 2, -dh / 2, dw, dh);
-        ctx.restore();
-      }
-      if (done){ assembleCard(now); return; }
-    }
-  } else if (card.state === "snap"){                                         // kartu utuh nongol di depan muka
-    const t = (now - card.t0) / 1000 / PH.snap, f = faceInfo() || card.last;
-    paintCard(f.x, f.y, f.h * (1 + 0.06 * Math.sin(Math.PI * Math.min(1, t))), f.roll, 0, 1, 2.2 - Math.min(1, t));
-    if (t >= 1){ Object.assign(card, { state: "merge", t0: now }); if (!hacker) toggleHacker({ x: f.x, y: f.y }); }
-  } else if (card.state === "merge"){                                        // kartu nyatu ke muka: garis scan nyapu ke bawah
-    const t = Math.min(1, (now - card.t0) / 1000 / PH.merge), f = faceInfo() || card.last;
-    if (t >= 1){ card = null; return; }
-    const h = f.h, w = h * CARD_W / CARD_H, e = t * t * (3 - 2 * t), ys = -h / 2 + e * h;
-    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.roll);
-    ctx.beginPath(); ctx.rect(-w / 2 - 2, ys, w + 4, h / 2 - ys + 2); ctx.clip();
-    ctx.rotate(-f.roll); ctx.translate(-f.x, -f.y);
-    paintCard(f.x, f.y, h, f.roll, 0, 1 - e * 0.25, 1.2);
-    ctx.restore();
-    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.roll); ctx.globalCompositeOperation = "lighter";
-    const g = ctx.createLinearGradient(0, ys - 30 * SC, 0, ys);
-    g.addColorStop(0, "rgba(0,255,140,0)"); g.addColorStop(1, "rgba(0,255,140,0.55)");
-    ctx.fillStyle = g; ctx.fillRect(-w / 2, ys - 30 * SC, w, 30 * SC);
-    ctx.strokeStyle = "rgba(220,255,235,0.95)"; ctx.lineWidth = 3 * SC;
-    ctx.beginPath(); ctx.moveTo(-w / 2 - 10 * SC, ys); ctx.lineTo(w / 2 + 10 * SC, ys); ctx.stroke();
-    ctx.restore();
-    for (let i = 0; i < 4; i++){                                             // serpihan kartu kesedot ke muka
-      const lx = (Math.random() - 0.5) * w, c = Math.cos(f.roll), s2 = Math.sin(f.roll);
-      addSpark(f.x + lx * c - ys * s2, f.y + lx * s2 + ys * c, -lx * c * 2, -40 * SC, 0.45, (1.5 + Math.random() * 2) * SC, Math.random() < 0.7 ? 140 : 170, 2);
-    }
-  } else if (card.state === "peel"){
-    const t = (now - card.t0) / 750;
-    if (t >= 1){ card = null; return; }
-    const e = t * t, s = card.start;
-    const al = t < 0.15 ? t / 0.15 : 1 - Math.max(0, (t - 0.6) / 0.4);
-    paintCard(s.x + card.dir.x * e * W * 0.8, s.y + card.dir.y * e * H * 0.9, s.h * (1 - 0.6 * e), s.roll + e * 2.2 * card.dir.x, e * Math.PI * 4, al, 1);
-  }
-}
-
-/* ================= 🩺 Diagnostik: biar keliatan masalahnya di kamera atau di web =================
-   Kerangka tangan + skor tiap jari + gesture yang kebaca + fps kamera/tracking + cahaya ruangan. */
-const diagEl = $("#diag");
-let trackFrames = 0, trackFps = 0, trackT = 0, lum = -1, lumT = 0;
-const [lumC, lumX] = mk(); lumC.width = 32; lumC.height = 18;
-const HAND_BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
-function gestureName(h){
-  if (h.shaka) return "🤙 shaka";
-  if (h.thumbDown) return "👎 jempol bawah";
-  if (h.fist) return "✊ kepal";
-  if (h.count === 2) return h.pair === "sword" ? "✌️ rapet" : h.pair === "vee" ? "✌️ renggang" : "✌️ tanggung";
-  return ["? nggak jelas", "☝️ 1 jari", "", "3 jari", "🖐️ 4 jari", "🤟 telunjuk+kelingking"][h.count] || "?";
-}
-function drawDiag(now){
-  if (now - trackT > 1000){ trackFps = Math.round(trackFrames * 1000 / (now - trackT)); trackFrames = 0; trackT = now; }
-  if (now - lumT > 500){
-    lumT = now; lumX.drawImage(video, 0, 0, 32, 18);
-    const d = lumX.getImageData(0, 0, 32, 18).data; let s = 0;
-    for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    lum = Math.round(s / (d.length / 4));
-  }
-  const camFps = Math.round(stream?.getVideoTracks()[0]?.getSettings?.().frameRate || 0);
-  ctx.save(); ctx.lineCap = "round";
-  for (const h of hands){
-    // kerangka tangan yang kebaca AI
-    ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 2 * SC; ctx.beginPath();
-    for (const [a, b] of HAND_BONES){ ctx.moveTo(h.lm[a].x * W, h.lm[a].y * H); ctx.lineTo(h.lm[b].x * W, h.lm[b].y * H); }
-    ctx.stroke();
-    for (let i = 0; i < 21; i++){ ctx.fillStyle = i % 4 === 0 && i ? "#ff4fd8" : "#5ce1ff"; ctx.fillRect(h.lm[i].x * W - 3 * SC, h.lm[i].y * H - 3 * SC, 6 * SC, 6 * SC); }
-    // 5 bar skor jari di bawah pergelangan: J(empol) T(elunjuk) Te(ngah) M(anis) K(elingking)
-    const bx = h.lm[0].x * W, by = h.lm[0].y * H + 30 * SC, bw = 14 * SC, bh = 46 * SC;
-    const order = [4, 0, 1, 2, 3], labels = ["J", "T", "Te", "M", "K"], on = [h.thumb, h.idx, h.mid, h.ring, h.pink];
-    order.forEach((k, i) => {
-      const x = bx + (i - 2) * (bw + 5 * SC) * (mirrorEl.checked ? -1 : 1) - bw / 2;
-      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(x, by, bw, bh);
-      ctx.fillStyle = on[i] ? "#7dffb0" : h.sc[k] > F_OFF ? "#ffb547" : "#ff5c7a";
-      ctx.fillRect(x, by + bh * (1 - h.sc[k]), bw, bh * h.sc[k]);
-      ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.fillRect(x, by + bh * (1 - F_ON), bw, 1.5 * SC);
-      htext(labels[i], x + bw / 2, by + bh + 12 * SC, 11, "#fff", 1, "center");
-    });
-    htext(`${gestureName(h)}  ·  ${Math.round(h.size)}px${h.size < 50 * SC ? " (kejauhan)" : ""}`, bx, by - 16 * SC, 15, "#fff", 1, "center");
-  }
-  ctx.restore();
-  // panel info di pojok kiri-atas layar
-  const warn = [];
-  if (camFps && camFps < 24) warn.push("⚠ Kamera < 24fps: ruangan kurang terang / kamera lagi dipake app lain");
-  if (trackFps && trackFps < 18) warn.push("⚠ Tracking lambat: tutup app berat, turunin resolusi OBS");
-  if (lum >= 0 && lum < 70) warn.push("⚠ Ruangan gelap: tambah lampu dari DEPAN muka/tangan");
-  if (lum > 200) warn.push("⚠ Kelewat terang / backlight: jangan ngadep jendela");
-  if (hands.some(h => h.size < 50 * SC)) warn.push("⚠ Tangan kejauhan dari kamera: majuin dikit");
-  const lines = [
-    `KAMERA   ${W}x${H} @ ${camFps || "?"} fps`,
-    `TRACKING ${trackFps} fps · tangan: ${hands.length}`,
-    `RENDER   ${Math.round(1 / frameAvg)} fps`,
-    `CAHAYA   ${lum < 0 ? "?" : lum} ${lum < 70 ? "(gelap)" : lum > 200 ? "(silau)" : "(oke)"}`,
-    `MODE     ${mode} · ${MODE_NAME[mode]}`,
-    ...warn
-  ];
-  const x = mirrorEl.checked ? W - 16 * SC : 16 * SC, y0 = 24 * SC;
-  ctx.save(); ctx.fillStyle = "rgba(0,0,0,0.6)";
-  const pw = 680 * SC; ctx.fillRect(mirrorEl.checked ? x - pw + 8 * SC : x - 8 * SC, y0 - 16 * SC, pw, lines.length * 22 * SC + 12 * SC);
-  ctx.restore();
-  lines.forEach((t, i) => htext(t, x, y0 + i * 22 * SC, 15, t.startsWith("⚠") ? "#ffb547" : "#7dffb0", 1));
 }
 
 /* ================= Main loop ================= */
@@ -2591,20 +1770,17 @@ function loop(now){
 
   if (state === "visible"){
     ctx.drawImage(video, 0, 0, W, H);
-    drawHacker(now, dt, true);
     handEffects(now, dt);
-    if (diagEl.checked) drawDiag(now);
     if (segmenter && ++warmTick % 20 === 0) readMask();
   } else if (state === "hidden"){
     drawBg(ctx, W, H);
-    drawHacker(now, dt, false);
     handEffectsIdle(now, dt);
   } else {
     transitionFrame(now);
-    drawHacker(now, dt, false);
     handEffectsIdle(now, dt);
   }
   drawDust(dt);
+  drawCrows(dt);
 
   if (countdown){
     ctx.save();
@@ -2635,10 +1811,7 @@ if (window.obsstudio || new URLSearchParams(location.search).has("obs")){
 
 /* ================= Keys ================= */
 addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;                       // jangan bajak Ctrl+F, Ctrl+C, dll.
-  if (e.target.closest?.("input[type=range], select, textarea")) { if (e.code !== "Space" && e.key !== "Escape") return; }
-  if (e.code === "Space"){ e.preventDefault(); if (!e.repeat) toggle(); }
-  else if (e.repeat) return;
+  if (e.code === "Space"){ e.preventDefault(); toggle(); }
   else if (e.key === "Escape") panicReset();
   else if (e.key === "b" || e.key === "B") captureBg();
   else if (e.key === "k" || e.key === "K") startCalib();
@@ -2647,15 +1820,10 @@ addEventListener("keydown", e => {
   else if (e.key === "p" || e.key === "P") nextFilter(-1);
   else if (e.key === "c" || e.key === "C"){ strokes = []; curStroke = null; }
   else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
-  else if (e.key === "d" || e.key === "D"){ const d = $("#diag"); d.checked = !d.checked; }
-  else if (e.key === "g" || e.key === "G"){ card = null; cardTrail = []; toggleHacker(); }
   else if (e.key === "f" || e.key === "F"){
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
   }
 });
-/* Spasi pas fokus di tombol bisa ke-klik juga pas dilepas → toggle dobel. Tombol dilepas fokusnya habis diklik. */
-addEventListener("keyup", e => { if (e.code === "Space") e.preventDefault(); });
-document.querySelectorAll("button").forEach(b => b.addEventListener("click", () => b.blur()));
 </script>
 </body>
 </html>
