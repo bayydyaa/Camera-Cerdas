@@ -227,6 +227,7 @@ let segmenter = null, gesture = null;
 btnStart.onclick = async () => {
   btnStart.disabled = true;
   try{
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("mediaDevices kosong"), { name: "NoMediaDevices" });
     setStatus("Minta izin kamera & mic…");
     stream = await openStream("");
     const want = await pickCamera();
@@ -258,7 +259,7 @@ btnStart.onclick = async () => {
     $("#hint").style.display = "none";
     for (const b of [btnBg, btnCalib, btnToggle]) b.disabled = false;
     btnStart.textContent = "Kamera & mic nyala";
-    setStatus("Lagi muat AI pemisah badan & deteksi tangan…");
+    setStatus(noMic ? "Kamera nyala, tapi mic NGGAK kebuka, jadi jentik nggak kedeteksi. Pakai Spasi buat hilang/muncul. Lagi muat AI…" : "Lagi muat AI pemisah badan & deteksi tangan…");
     loadSavedBg().then(ok => setDetect(ok ? "Background tersimpan dipakai. Laptop kegeser? Rekam ulang (B)." : "Belum ada background buat kamera ini. Rekam ruangan kosong dulu (B).", ok ? "" : "no", true));
     loadAI();
   }catch(e){
@@ -266,18 +267,31 @@ btnStart.onclick = async () => {
     btnStart.disabled = false;
     setStatus(e?.message === "virtual-only"
       ? "Cuma ketemu kamera virtual (misal OBS Virtual Camera). Pastiin webcam laptop nyala dan nggak dipakai aplikasi lain, terus pilih di menu Kamera."
-      : e?.message === "cam-failed" ? "Kamera pilihan nggak bisa dibuka. Pastiin Osmo Pocket 3 mode USB = Webcam dan nggak lagi dipakai aplikasi lain (source Video Capture Device di OBS, Zoom), terus pilih ulang di daftar Kamera." : "Kamera/mic nggak bisa dibuka. Tutup aplikasi lain yang lagi pakai webcam, terus izinkan akses kamera.", true);
+      : e?.message === "cam-failed" ? "Kamera pilihan nggak bisa dibuka. Pastiin Osmo Pocket 3 mode USB = Webcam dan nggak lagi dipakai aplikasi lain (source Video Capture Device di OBS, Zoom), terus pilih ulang di daftar Kamera." : "Kamera nggak bisa dibuka [" + (e?.name || "error") + (e?.message ? ": " + e.message : "") + "]. " + (!navigator.mediaDevices ? "Browser ini nggak ngasih akses kamera (OBS belum dibuka pakai --enable-media-stream, atau link bukan https)." : e?.name === "NotAllowedError" ? "Izin kamera ditolak: buka OBS dari shortcut yang ada --enable-media-stream, atau izinkan kamera di Brave." : e?.name === "NotReadableError" ? "Kamera lagi dipakai aplikasi lain, tutup dulu." : e?.name === "NotFoundError" ? "Webcam nggak ketemu." : "Coba lagi."), true);
   }
 };
 
 /* ---------- Camera choice: never feed OBS its own output back ---------- */
 const VIRTUAL_CAM = /obs|virtual|droidcam|xsplit|manycam|snap camera|broadcast|vcam/i;
 const camSel = $("#camSel");
-function openStream(deviceId){
-  return navigator.mediaDevices.getUserMedia({
-    video: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-  });
+let noMic = false;
+async function openStream(deviceId){
+  const vid = { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  try{
+    noMic = false;
+    return await navigator.mediaDevices.getUserMedia({ video: vid, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  }catch(e1){
+    console.warn("video+audio gagal", e1);
+    try{
+      const st = await navigator.mediaDevices.getUserMedia({ video: vid });
+      noMic = true; return st;
+    }catch(e2){
+      try{
+        const st = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true });
+        noMic = true; return st;
+      }catch(e3){ e3.firstErr = e1; throw e3; }
+    }
+  }
 }
 let camDevs = [], activeCamId = "";
 const camList = $("#camList");
@@ -608,6 +622,7 @@ let peakShown = 0, hfShown = 0;
 let calib = null;
 
 function setupAudio(){
+  if (!stream.getAudioTracks().length) return;
   const ac = new AudioContext();
   analyser = ac.createAnalyser();
   analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0;
